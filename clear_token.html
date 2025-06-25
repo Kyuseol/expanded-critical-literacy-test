@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>토큰 초기화</title>
+    <meta charset="UTF-8">
+</head>
+<body>
+    <h1>토큰 초기화</h1>
+    <p>기존 토큰을 제거하고 다시 로그인합니다.</p>
+    <button onclick="clearTokenAndRedirect()">토큰 제거 후 로그인 페이지로</button>
+    
+    <script>
+        function clearTokenAndRedirect() {
+            // 기존 토큰 제거
+            localStorage.removeItem('token');
+            console.log('토큰이 제거되었습니다.');
+            
+            // 로그인 페이지로 리다이렉트
+            window.location.href = 'http://localhost:3000/login';
+        }
+        
+        // 페이지 로드 시 자동 실행
+        window.onload = function() {
+            console.log('현재 토큰:', localStorage.getItem('token'));
+        };
+    </script>
+</body>
+</html> 

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CORS Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        #result {
+            margin-top: 20px;
+            padding: 10px;
+            border: 1px solid #ccc;
+            background-color: #f8f8f8;
+            white-space: pre-wrap;
+        }
+        .error {
+            color: red;
+        }
+        .success {
+            color: green;
+        }
+        button {
+            margin: 5px;
+            padding: 8px 12px;
+        }
+    </style>
+</head>
+<body>
+    <h1>CORS Test Page</h1>
+    
+    <div>
+        <h2>리터러시 API 테스트</h2>
+        <div>
+            <button id="testDebugCors">CORS 디버그 테스트</button>
+            <button id="testRoot">Root 엔드포인트 테스트</button>
+            <button id="testLogin">로그인 테스트</button>
+            <button id="testQuestions">문항 가져오기 테스트</button>
+        </div>
+    </div>
+    
+    <div id="result">결과가 여기에 표시됩니다...</div>
+
+    <script>
+        const API_URL = 'http://localhost:8000';
+        const resultDiv = document.getElementById('result');
+        
+        // CORS 디버그 테스트
+        document.getElementById('testDebugCors').addEventListener('click', async () => {
+            try {
+                resultDiv.textContent = "CORS 디버그 테스트 중...";
+                const response = await fetch(`${API_URL}/debug-cors`);
+                const data = await response.json();
+                resultDiv.className = 'success';
+                resultDiv.textContent = "CORS 디버그 성공:\n" + JSON.stringify(data, null, 2);
+            } catch (error) {
+                resultDiv.className = 'error';
+                resultDiv.textContent = "CORS 디버그 실패:\n" + error.message;
+            }
+        });
+        
+        // Root 엔드포인트 테스트
+        document.getElementById('testRoot').addEventListener('click', async () => {
+            try {
+                resultDiv.textContent = "Root 엔드포인트 테스트 중...";
+                const response = await fetch(`${API_URL}/`);
+                const data = await response.json();
+                resultDiv.className = 'success';
+                resultDiv.textContent = "Root 엔드포인트 성공:\n" + JSON.stringify(data, null, 2);
+            } catch (error) {
+                resultDiv.className = 'error';
+                resultDiv.textContent = "Root 엔드포인트 실패:\n" + error.message;
+            }
+        });
+        
+        // 로그인 테스트
+        document.getElementById('testLogin').addEventListener('click', async () => {
+            try {
+                resultDiv.textContent = "로그인 테스트 중...";
+                
+                // 로그인 요청 구성
+                const loginData = new URLSearchParams();
+                loginData.append('username', 'test123');
+                loginData.append('password', '테스트');
+                
+                // 플레인 fetch 요청
+                const response = await fetch(`${API_URL}/api/login`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/x-www-form-urlencoded'
+                    },
+                    body: loginData
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! Status: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                resultDiv.className = 'success';
+                resultDiv.textContent = "로그인 성공:\n" + JSON.stringify(data, null, 2);
+                
+                // 토큰 저장 (나중에 사용할 수 있도록)
+                localStorage.setItem('test_token', data.access_token);
+            } catch (error) {
+                resultDiv.className = 'error';
+                resultDiv.textContent = "로그인 실패:\n" + error.message;
+            }
+        });
+        
+        // 문항 가져오기 테스트
+        document.getElementById('testQuestions').addEventListener('click', async () => {
+            try {
+                resultDiv.textContent = "문항 가져오기 테스트 중...";
+                
+                // 토큰 가져오기 (있으면)
+                const token = localStorage.getItem('test_token');
+                const headers = {
+                    'Content-Type': 'application/json'
+                };
+                
+                if (token) {
+                    headers['Authorization'] = `Bearer ${token}`;
+                }
+                
+                // 문항 요청
+                const response = await fetch(`${API_URL}/api/assessment/questions`, {
+                    headers
+                });
+                
+                if (!response.ok) {
+                    throw new Error(`HTTP error! Status: ${response.status}`);
+                }
+                
+                const data = await response.json();
+                resultDiv.className = 'success';
+                resultDiv.textContent = "문항 가져오기 성공:\n" + 
+                    `총 ${data.length}개 문항\n\n` +
+                    JSON.stringify(data.slice(0, 2), null, 2) + 
+                    (data.length > 2 ? "\n...더 많은 문항 있음" : "");
+            } catch (error) {
+                resultDiv.className = 'error';
+                resultDiv.textContent = "문항 가져오기 실패:\n" + error.message;
+            }
+        });
+    </script>
+</body>
+</html> 

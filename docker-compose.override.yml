@@ -1,0 +1,27 @@
+# Windows 11 Docker Desktop 최적화 설정
+version: '3.8'
+
+services:
+  backend:
+    environment:
+      - WATCHFILES_FORCE_POLLING=true
+    volumes:
+      - ./backend:/app:cached
+    command: python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir /app
+
+  frontend:
+    environment:
+      - WATCHPACK_POLLING=true
+      - CHOKIDAR_USEPOLLING=true
+      - WDS_SOCKET_PORT=0
+      - FAST_REFRESH=false
+      - CI=false
+    volumes:
+      - ./frontend:/app:cached
+      - /app/node_modules
+    stdin_open: true
+    tty: true
+
+  db:
+    volumes:
+      - postgres_data:/var/lib/postgresql/data:cached 

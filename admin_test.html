@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin API Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        button, input[type="submit"] {
+            padding: 10px 15px;
+            margin: 10px 0;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover, input[type="submit"]:hover {
+            background-color: #45a049;
+        }
+        pre {
+            background-color: #f5f5f5;
+            padding: 15px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+        textarea {
+            width: 100%;
+            height: 100px;
+            margin-bottom: 10px;
+            padding: 10px;
+            font-family: monospace;
+        }
+        .form-group {
+            margin-bottom: 15px;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        input[type="text"], input[type="password"] {
+            width: 100%;
+            padding: 8px;
+            margin-bottom: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+        }
+        .card {
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            padding: 15px;
+            margin-bottom: 20px;
+            background-color: #f9f9f9;
+        }
+        .user-card {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border: 1px solid #ddd;
+            padding: 10px;
+            margin-bottom: 10px;
+            border-radius: 4px;
+        }
+        .user-info {
+            flex-grow: 1;
+        }
+        .admin-badge {
+            background-color: #007bff;
+            color: white;
+            padding: 3px 8px;
+            border-radius: 4px;
+            margin-left: 10px;
+            font-size: 0.8rem;
+        }
+    </style>
+</head>
+<body>
+    <h1>관리자 기능 테스트</h1>
+    
+    <div class="card">
+        <h2>로그인</h2>
+        <form id="loginForm">
+            <div class="form-group">
+                <label for="username">학번:</label>
+                <input type="text" id="username" name="username" value="admin" required>
+            </div>
+            <div class="form-group">
+                <label for="password">이름:</label>
+                <input type="text" id="password" name="password" value="관리자" required>
+            </div>
+            <input type="submit" value="로그인">
+        </form>
+    </div>
+    
+    <div class="card">
+        <h2>사용자 관리</h2>
+        <button id="getAllUsersBtn">모든 사용자 조회</button>
+        <div id="usersList"></div>
+    </div>
+    
+    <div class="card">
+        <h2>문항 관리</h2>
+        <button id="getAllQuestionsBtn">모든 문항 조회</button>
+        <div id="questionsList"></div>
+    </div>
+    
+    <h2>응답:</h2>
+    <pre id="response">결과가 여기에 표시됩니다...</pre>
+    
+    <script>
+        let accessToken = '';
+        
+        document.getElementById('loginForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            try {
+                const username = document.getElementById('username').value;
+                const password = document.getElementById('password').value;
+                
+                const formData = new FormData();
+                formData.append('username', username);
+                formData.append('password', password);
+                
+                const response = await fetch('http://localhost:8000/api/login', {
+                    method: 'POST',
+                    body: formData
+                });
+                
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(JSON.stringify(errorData, null, 2));
+                }
+                
+                const data = await response.json();
+                accessToken = data.access_token;
+                document.getElementById('response').textContent = JSON.stringify(data, null, 2);
+                
+                // 사용자 정보 가져오기
+                await getCurrentUser();
+            } catch (error) {
+                document.getElementById('response').textContent = 'Error: ' + error.message;
+            }
+        });
+        
+        async function getCurrentUser() {
+            try {
+                const response = await fetch('http://localhost:8000/api/me', {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${accessToken}`
+                    }
+                });
+                
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(JSON.stringify(errorData, null, 2));
+                }
+                
+                const data = await response.json();
+                document.getElementById('response').textContent = JSON.stringify(data, null, 2);
+                
+                // 관리자 여부에 따라 UI 변경
+                if (data.is_admin) {
+                    // 관리자면 모든 버튼 활성화
+                    document.querySelectorAll('button').forEach(btn => {
+                        btn.disabled = false;
+                    });
+                } else {
+                    // 일반 사용자면 관리자 기능 비활성화
+                    document.getElementById('getAllUsersBtn').disabled = true;
+                }
+            } catch (error) {
+                document.getElementById('response').textContent = 'Error: ' + error.message;
+            }
+        }
+        
+        document.getElementById('getAllUsersBtn').addEventListener('click', async () => {
+            try {
+                const response = await fetch('http://localhost:8000/api/admin/users', {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${accessToken}`
+                    }
+                });
+                
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(JSON.stringify(errorData, null, 2));
+                }
+                
+                const users = await response.json();
+                document.getElementById('response').textContent = JSON.stringify(users, null, 2);
+                
+                // 사용자 목록 표시
+                const usersListElement = document.getElementById('usersList');
+                usersListElement.innerHTML = '';
+                
+                users.forEach(user => {
+                    const userCard = document.createElement('div');
+                    userCard.className = 'user-card';
+                    
+                    const userInfo = document.createElement('div');
+                    userInfo.className = 'user-info';
+                    userInfo.innerHTML = `
+                        <strong>${user.name}</strong> (${user.student_id})
+                        ${user.is_admin ? '<span class="admin-badge">관리자</span>' : ''}
+                    `;
+                    
+                    const actionDiv = document.createElement('div');
+                    const toggleAdminBtn = document.createElement('button');
+                    toggleAdminBtn.textContent = user.is_admin ? '관리자 해제' : '관리자 설정';
+                    toggleAdminBtn.addEventListener('click', () => toggleAdminStatus(user.id, !user.is_admin));
+                    
+                    actionDiv.appendChild(toggleAdminBtn);
+                    userCard.appendChild(userInfo);
+                    userCard.appendChild(actionDiv);
+                    usersListElement.appendChild(userCard);
+                });
+            } catch (error) {
+                document.getElementById('response').textContent = 'Error: ' + error.message;
+            }
+        });
+        
+        document.getElementById('getAllQuestionsBtn').addEventListener('click', async () => {
+            try {
+                const response = await fetch('http://localhost:8000/api/admin/questions', {
+                    method: 'GET',
+                    headers: {
+                        'Authorization': `Bearer ${accessToken}`
+                    }
+                });
+                
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(JSON.stringify(errorData, null, 2));
+                }
+                
+                const data = await response.json();
+                document.getElementById('response').textContent = JSON.stringify(data, null, 2);
+                
+                // 문항 목록 표시 구현 (필요시)
+            } catch (error) {
+                document.getElementById('response').textContent = 'Error: ' + error.message;
+            }
+        });
+        
+        async function toggleAdminStatus(userId, isAdmin) {
+            try {
+                const response = await fetch(`http://localhost:8000/api/admin/users/${userId}/admin?is_admin=${isAdmin}`, {
+                    method: 'PUT',
+                    headers: {
+                        'Authorization': `Bearer ${accessToken}`,
+                        'Content-Type': 'application/json'
+                    }
+                });
+                
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(JSON.stringify(errorData, null, 2));
+                }
+                
+                const data = await response.json();
+                document.getElementById('response').textContent = JSON.stringify(data, null, 2);
+                
+                // 사용자 목록 다시 로드
+                document.getElementById('getAllUsersBtn').click();
+            } catch (error) {
+                document.getElementById('response').textContent = 'Error: ' + error.message;
+            }
+        }
+    </script>
+</body>
+</html> 

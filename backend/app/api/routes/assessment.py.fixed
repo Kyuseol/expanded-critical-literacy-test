@@ -1,0 +1,188 @@
+from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy.orm import Session
+from typing import List
+from datetime import datetime
+import json
+
+from app.api.deps import get_db
+from app.models.models import User, Question, Assessment, Answer
+from app.schemas.schemas import (
+    QuestionResponse, AnswerCreate, AnswerUpdate, AnswerResponse,
+    AssessmentCreate, AssessmentResponse, SubmitAssessment, AssessmentResult,
+    Source, SubQuestion
+)
+from app.api.routes.auth import get_current_user
+from app.services.assessment_service import grade_assessment
+
+router = APIRouter()
+
+
+@router.get("/questions", response_model=List[QuestionResponse])
+async def get_questions(
+    # 개발 테스트를 위해 일시적으로 authentication 비활성화
+    # current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """현재 평가에 포함된 문항 목록을 가져옵니다."""
+    import json
+    
+    # 실제 구현에서는 사용자별 평가 구성에 따라 문항을 필터링할 수 있습니다.
+    questions = db.query(Question).all()
+    
+    # Add question information to response as plain dictionaries
+    results = []
+    for q in questions:
+        # Create a dictionary with raw values first
+        q_dict = {
+            "id": q.id,
+            "title": q.title,
+            "stem": q.stem,
+            "question_type": q.question_type,
+            "difficulty": q.difficulty,
+            "explanation": q.explanation,
+            "ai_response": q.ai_response,
+            "created_at": q.created_at,
+            "updated_at": q.updated_at,
+        }
+        
+        # Handle JSON fields by explicitly parsing them if needed
+        try:
+            q_dict["options"] = json.loads(q.options) if isinstance(q.options, str) else q.options
+        except (json.JSONDecodeError, TypeError):
+            q_dict["options"] = None
+            
+        try:
+            q_dict["tags"] = json.loads(q.tags) if isinstance(q.tags, str) else q.tags
+        except (json.JSONDecodeError, TypeError):
+            q_dict["tags"] = []
+            
+        try:
+            q_dict["sub_questions"] = json.loads(q.sub_questions) if isinstance(q.sub_questions, str) and q.sub_questions else None
+        except (json.JSONDecodeError, TypeError, AttributeError):
+            q_dict["sub_questions"] = None
+            
+        try:
+            q_dict["sources"] = json.loads(q.sources) if isinstance(q.sources, str) and q.sources else None
+        except (json.JSONDecodeError, TypeError, AttributeError):
+            q_dict["sources"] = None
+        
+        # Now remove the correct_answer from the response
+        if hasattr(q, 'correct_answer'):
+            q.correct_answer = None
+        
+        # Add this dictionary to results
+        results.append(q_dict)
+    
+    return results
+
+@router.post("/start", response_model=AssessmentResponse)
+async def start_assessment(
+    assessment_create: AssessmentCreate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """새로운 평가를 시작합니다."""
+    # 이미 진행 중인 미완료 평가가 있는지 확인
+    existing_assessment = db.query(Assessment).filter(
+        Assessment.user_id == current_user.id,
+        Assessment.is_completed == False
+    ).first()
+    
+    if existing_assessment:
+        return existing_assessment
+    
+    # 새 평가 생성
+    new_assessment = Assessment(
+        user_id=current_user.id,
+        start_time=datetime.now(),
+        is_completed=False
+    )
+    db.add(new_assessment)
+    db.commit()
+    db.refresh(new_assessment)
+    
+    return new_assessment
+
+@router.patch("/answer/{question_id}", response_model=AnswerResponse)
+async def save_answer(
+    question_id: int,
+    answer_update: AnswerUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """문항 답변을 저장합니다 (자동 저장)."""
+    # 현재 진행 중인 평가 확인
+    assessment = db.query(Assessment).filter(
+        Assessment.user_id == current_user.id,
+        Assessment.is_completed == False
+    ).first()
+    
+    if not assessment:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="진행 중인 평가가 없습니다."
+        )
+    
+    # 문항 존재 확인
+    question = db.query(Question).filter(Question.id == question_id).first()
+    if not question:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="문항을 찾을 수 없습니다."
+        )
+    
+    # 기존 답변이 있는지 확인
+    answer = db.query(Answer).filter(
+        Answer.assessment_id == assessment.id,
+        Answer.question_id == question_id
+    ).first()
+    
+    if answer:
+        # 기존 답변 업데이트
+        answer.user_answer = answer_update.user_answer
+        answer.submitted_at = datetime.now()
+    else:
+        # 새 답변 생성
+        answer = Answer(
+            assessment_id=assessment.id,
+            question_id=question_id,
+            user_answer=answer_update.user_answer,
+            submitted_at=datetime.now()
+        )
+        db.add(answer)
+    
+    db.commit()
+    db.refresh(answer)
+    
+    return answer
+
+@router.post("/submit", response_model=AssessmentResult)
+async def submit_assessment(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    """평가를 제출하고 채점 결과를 반환합니다."""
+    # 현재 진행 중인 평가 확인
+    assessment = db.query(Assessment).filter(
+        Assessment.user_id == current_user.id,
+        Assessment.is_completed == False
+    ).first()
+    
+    if not assessment:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="제출할 평가가 없습니다."
+        )
+    
+    # 평가 완료 처리
+    assessment.end_time = datetime.now()
+    assessment.is_completed = True
+    
+    # 채점 서비스 호출
+    result = grade_assessment(assessment.id, db)
+    
+    # 총점 업데이트
+    assessment.total_score = result.total_score
+    db.commit()
+    
+    return result 

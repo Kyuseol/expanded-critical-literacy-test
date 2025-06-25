@@ -1,0 +1,710 @@
+from fastapi import APIRouter, Depends, HTTPException, status, UploadFile, File
+from sqlalchemy.orm import Session
+from typing import List, Optional
+import pandas as pd
+import io
+import json
+import re
+import logging
+import traceback
+from sqlalchemy.sql import text
+from datetime import datetime
+
+# 로깅 설정
+logger = logging.getLogger("uvicorn")
+logger.setLevel(logging.DEBUG)
+
+from app.api.deps import get_db
+from app.models.models import User, Question, Assessment, Answer
+from app.schemas.schemas import (
+    QuestionCreate, QuestionUpdate, QuestionResponse, QuestionWithAnswer,
+    QuestionStat, UserStat, UserResponse,
+    DragItem, DropTarget, DragDropMapping,
+    OXStatement, OXAnswer,
+    TextSentence
+)
+from app.api.routes.auth import get_current_admin
+
+router = APIRouter()
+
+@router.get("/questions", response_model=List[QuestionWithAnswer])
+async def get_all_questions(
+    current_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """모든 문항을 가져옵니다 (관리자용)."""
+    try:
+        logger.debug("====== Starting get_all_questions ======")
+        logger.debug(f"Current admin user: {current_user.student_id}, is_admin: {current_user.is_admin}")
+        
+        # 데이터베이스 연결 확인
+        try:
+            connection_test = db.execute(text("SELECT 1")).fetchone()
+            if not connection_test or connection_test[0] != 1:
+                logger.error("데이터베이스 연결 테스트 실패")
+                raise Exception("Database connection test failed")
+            logger.debug("데이터베이스 연결 성공 확인됨")
+        except Exception as db_error:
+            logger.error(f"데이터베이스 연결 실패: {db_error}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"데이터베이스 연결 오류: {str(db_error)}"
+            )
+        
+        # 문항 조회
+        try:
+            questions = db.query(Question).all()
+            logger.debug(f"Found {len(questions)} questions in database")
+        except Exception as query_error:
+            logger.error(f"문항 조회 중 오류: {query_error}")
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail=f"문항 조회 중 오류: {str(query_error)}"
+            )
+        
+        # 빈 목록인 경우 처리
+        if not questions:
+            logger.debug("No questions found in database, returning empty list")
+            return []
+        
+        # 각 문항을 to_dict()로 안전하게 변환
+        results = []
+        for q in questions:
+            try:
+                logger.debug(f"Processing question ID: {q.id}")
+                q_dict = q.to_dict()
+                results.append(q_dict)
+            except Exception as e:
+                logger.error(f"Error processing question {q.id if hasattr(q, 'id') else 'unknown'}: {e}")
+                logger.error(traceback.format_exc())
+                # 오류가 나도 다른 문항은 계속 처리
+                continue
+        
+        logger.debug(f"Returning {len(results)} processed questions")
+        return results
+        
+    except Exception as e:
+        logger.error(f"Global error in get_all_questions: {e}")
+        logger.error(traceback.format_exc())
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"문항 목록을 가져오는 중 오류가 발생했습니다: {str(e)}"
+        )
+
+@router.post("/questions", response_model=QuestionWithAnswer)
+async def create_question(
+    question: QuestionCreate,
+    current_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """새로운 문항을 생성합니다."""
+    try:
+        # Pydantic 모델을 dict로 변환
+        question_data = question.dict()
+
+        # JSON으로 변환해야 할 필드 목록
+        json_fields = [
+            'options', 'tags', 'sub_questions', 'sources', 'drag_items', 
+            'drop_targets', 'drag_drop_mapping', 'ox_statements', 'ox_answers',
+            'text_sentences', 'correct_sentences', 'checkbox_options', 
+            'correct_checkbox_answers'
+        ]
+
+        # 각 필드를 JSON 문자열로 변환
+        for field in json_fields:
+            if field in question_data and question_data[field] is not None:
+                question_data[field] = json.dumps(question_data[field], ensure_ascii=False)
+
+        # 데이터베이스 객체 생성
+        db_question = Question(**question_data)
+        
+        db.add(db_question)
+        db.commit()
+        db.refresh(db_question)
+        
+        # 순환 참조를 피하기 위해 필요한 필드만 선택적으로 로드
+        db.refresh(db_question)
+        
+        logger.info(f"문항 생성 완료: ID {db_question.id}")
+
+        # 응답 모델에 맞게 데이터 재구성 (JSON 문자열을 다시 파싱)
+        response_data = db_question.to_dict()
+        
+        return QuestionWithAnswer(**response_data)
+
+    except Exception as e:
+        logger.error(f"문항 생성 중 오류 발생: {e}")
+        logger.error(traceback.format_exc())
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"문항 생성 중 오류 발생: (psycopg2.ProgrammingError) {e}"
+        )
+
+@router.put("/questions/{question_id}", response_model=QuestionWithAnswer)
+async def update_question(
+    question_id: int,
+    question: QuestionUpdate,
+    current_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """기존 문항을 업데이트합니다."""
+    try:
+        # 데이터베이스에서 기존 문항 조회
+        db_question = db.query(Question).filter(Question.id == question_id).first()
+        if not db_question:
+            raise HTTPException(status_code=404, detail="문항을 찾을 수 없습니다.")
+
+        # Pydantic 모델을 dict로 변환 (unset 필드 제외)
+        update_data = question.dict(exclude_unset=True)
+
+        # JSON으로 변환해야 할 필드 목록
+        json_fields = [
+            'options', 'tags', 'sub_questions', 'sources', 'drag_items', 
+            'drop_targets', 'drag_drop_mapping', 'ox_statements', 'ox_answers',
+            'text_sentences', 'correct_sentences', 'checkbox_options', 
+            'correct_checkbox_answers'
+        ]
+
+        # 각 필드를 JSON 문자열로 변환
+        for field in json_fields:
+            if field in update_data and update_data[field] is not None:
+                update_data[field] = json.dumps(update_data[field], ensure_ascii=False)
+
+        # 데이터 업데이트
+        for key, value in update_data.items():
+            setattr(db_question, key, value)
+        
+        # updated_at 필드 수동 업데이트
+        db_question.updated_at = datetime.utcnow()
+
+        db.commit()
+        db.refresh(db_question)
+        
+        logger.info(f"문항 업데이트 완료: ID {db_question.id}")
+        
+        # 응답 모델에 맞게 데이터 재구성
+        response_data = db_question.to_dict()
+        
+        return QuestionWithAnswer(**response_data)
+
+    except Exception as e:
+        logger.error(f"문항 업데이트 중 오류 발생: {e}")
+        logger.error(traceback.format_exc())
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"문항 업데이트 중 오류 발생: {e}"
+        )
+
+@router.delete("/questions/{question_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_question(
+    question_id: int,
+    current_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """문항을 삭제합니다."""
+    db_question = db.query(Question).filter(Question.id == question_id).first()
+    if not db_question:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="문항을 찾을 수 없습니다."
+        )
+    
+    db.delete(db_question)
+    db.commit()
+    return None
+
+@router.post("/questions/upload", response_model=List[QuestionWithAnswer])
+async def upload_questions(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """CSV 파일에서 문항을 일괄 업로드합니다."""
+    if not file.filename.endswith('.csv'):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="CSV 파일만 업로드할 수 있습니다."
+        )
+    
+    # CSV 파일 읽기
+    contents = await file.read()
+    df = pd.read_csv(io.StringIO(contents.decode('utf-8')))
+    
+    # 필수 열 확인
+    required_columns = ['title', 'stem', 'question_type', 'correct_answer']
+    for col in required_columns:
+        if col not in df.columns:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail=f"CSV 파일에 필수 열 '{col}'이 없습니다."
+            )
+    
+    # 문항 생성
+    created_questions = []
+    for _, row in df.iterrows():
+        # options 처리 (쉼표로 구분된 문자열을 리스트로 변환)
+        options = None
+        if 'options' in df.columns and not pd.isna(row['options']):
+            options = row['options'].split(',')
+        
+        # tags 처리
+        tags = []
+        if 'tags' in df.columns and not pd.isna(row['tags']):
+            tags = row['tags'].split(',')
+        
+        # 난이도 기본값
+        difficulty = 0.5
+        if 'difficulty' in df.columns and not pd.isna(row['difficulty']):
+            difficulty = float(row['difficulty'])
+        
+        # sub_questions 처리 (JSON 문자열로 가정)
+        sub_questions = None
+        if 'sub_questions' in df.columns and not pd.isna(row['sub_questions']):
+            try:
+                import json
+                sub_questions = json.loads(row['sub_questions'])
+            except Exception as e:
+                logger.error(f"sub_questions 파싱 중 오류: {str(e)}")
+                
+        # sources 처리 (JSON 문자열로 가정)
+        sources = None
+        if 'sources' in df.columns and not pd.isna(row['sources']):
+            try:
+                import json
+                sources = json.loads(row['sources'])
+            except Exception as e:
+                logger.error(f"sources 파싱 중 오류: {str(e)}")
+                
+        # 문항 생성
+        db_question = Question(
+            title=row['title'],
+            stem=row['stem'],
+            options=options,
+            question_type=row['question_type'],
+            correct_answer=row['correct_answer'],
+            difficulty=difficulty,
+            tags=tags,
+            explanation=row['explanation'] if 'explanation' in df.columns and not pd.isna(row['explanation']) else None,
+            ai_response=row['ai_response'] if 'ai_response' in df.columns and not pd.isna(row['ai_response']) else None,
+            sub_questions=sub_questions,
+            sources=sources
+        )
+        
+        db.add(db_question)
+        created_questions.append(db_question)
+    
+    db.commit()
+    for question in created_questions:
+        db.refresh(question)
+    
+    return created_questions
+
+@router.get("/stats/questions", response_model=List[QuestionStat])
+async def get_question_stats(
+    current_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """문항별 통계를 가져옵니다."""
+    # 모든 문항 가져오기
+    questions = db.query(Question).all()
+    
+    stats = []
+    for q in questions:
+        # 해당 문항에 대한 모든 답변
+        answers = db.query(Answer).filter(Answer.question_id == q.id).all()
+        
+        # 시도 횟수
+        attempt_count = len(answers)
+        
+        # 정답률 계산
+        correct_count = sum(1 for a in answers if a.is_correct)
+        correct_rate = correct_count / attempt_count if attempt_count > 0 else 0
+        
+        stats.append(QuestionStat(
+            question_id=q.id,
+            title=q.title,
+            correct_rate=correct_rate,
+            attempt_count=attempt_count
+        ))
+    
+    return stats
+
+@router.get("/stats/users", response_model=List[UserStat])
+async def get_user_stats(
+    current_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """사용자별 통계를 가져옵니다."""
+    # 모든 사용자 가져오기 (관리자 제외)
+    users = db.query(User).filter(User.is_admin == False).all()
+    
+    stats = []
+    for u in users:
+        # 완료된 평가
+        assessments = db.query(Assessment).filter(
+            Assessment.user_id == u.id,
+            Assessment.is_completed == True
+        ).all()
+        
+        # 평가 수
+        assessments_count = len(assessments)
+        
+        # 평균 점수 계산
+        total_scores = sum(a.total_score for a in assessments if a.total_score is not None)
+        average_score = total_scores / assessments_count if assessments_count > 0 else 0
+        
+        stats.append(UserStat(
+            user_id=u.id,
+            student_id=u.student_id,
+            name=u.name,
+            average_score=average_score,
+            assessments_count=assessments_count
+        ))
+    
+    return stats
+
+@router.get("/users", response_model=List[UserResponse])
+async def get_all_users(
+    current_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """모든 사용자를 가져옵니다 (관리자용)."""
+    users = db.query(User).all()
+    return users
+
+@router.put("/users/{user_id}/admin", response_model=UserResponse)
+async def set_user_admin_status(
+    user_id: int,
+    is_admin: bool,
+    current_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """사용자의 관리자 권한을 설정합니다."""
+    user = db.query(User).filter(User.id == user_id).first()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="사용자를 찾을 수 없습니다."
+        )
+    
+    # 자기 자신의 관리자 권한을 해제하려는 경우 방지
+    if user.id == current_user.id and not is_admin:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="자신의 관리자 권한을 해제할 수 없습니다."
+        )
+    
+    user.is_admin = is_admin
+    db.commit()
+    db.refresh(user)
+    
+    return user
+
+@router.post("/questions/migrate", response_model=List[QuestionWithAnswer])
+async def migrate_questions(
+    current_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """
+    기존 문항 데이터를 최신 형식으로 마이그레이션합니다.
+    특히 문항 유형별 특수 필드를 올바르게 설정합니다.
+    """
+    try:
+        # 모든 문항 가져오기
+        questions = db.query(Question).all()
+        logger.debug(f"문항 마이그레이션: 총 {len(questions)}개의 문항을 처리합니다.")
+        
+        # 마이그레이션된 문항 목록
+        migrated_questions = []
+        
+        for question in questions:
+            question_type = question.question_type
+            was_updated = False
+            
+            # 드래그 앤 드롭 문항 마이그레이션
+            if question_type == "drag_drop":
+                # 아이템, 타깃, 매핑이 JSON 형식이 아닌 경우 변환
+                if question.drag_items and isinstance(question.drag_items, str):
+                    try:
+                        question.drag_items = json.loads(question.drag_items)
+                        was_updated = True
+                    except Exception as e:
+                        logger.error(f"문항 ID {question.id} drag_items JSON 변환 오류: {e}")
+                
+                if question.drop_targets and isinstance(question.drop_targets, str):
+                    try:
+                        question.drop_targets = json.loads(question.drop_targets)
+                        was_updated = True
+                    except Exception as e:
+                        logger.error(f"문항 ID {question.id} drop_targets JSON 변환 오류: {e}")
+                
+                if question.drag_drop_mapping and isinstance(question.drag_drop_mapping, str):
+                    try:
+                        question.drag_drop_mapping = json.loads(question.drag_drop_mapping)
+                        was_updated = True
+                    except Exception as e:
+                        logger.error(f"문항 ID {question.id} drag_drop_mapping JSON 변환 오류: {e}")
+                
+                # 기본 구조 확인 및 보정
+                if not question.drag_items:
+                    # PostgreSQL JSON 컬럼에 저장하기 위해 JSON 문자열로 변환
+                    question.drag_items = json.dumps([], ensure_ascii=False)
+                    was_updated = True
+                    
+                if not question.drop_targets:
+                    # PostgreSQL JSON 컬럼에 저장하기 위해 JSON 문자열로 변환
+                    question.drop_targets = json.dumps([], ensure_ascii=False)
+                    was_updated = True
+                    
+                if not question.drag_drop_mapping:
+                    question.drag_drop_mapping = []
+                    was_updated = True
+                
+                # ID 필드 보정
+                for i, item in enumerate(question.drag_items):
+                    if not isinstance(item, dict):
+                        question.drag_items[i] = {"id": f"item_{i+1}", "content": str(item), "type": "text"}
+                        was_updated = True
+                    elif not item.get("id"):
+                        item["id"] = f"item_{i+1}"
+                        was_updated = True
+                
+                for i, target in enumerate(question.drop_targets):
+                    if not isinstance(target, dict):
+                        question.drop_targets[i] = {"id": f"target_{i+1}", "position": i+1}
+                        was_updated = True
+                    elif not target.get("id"):
+                        target["id"] = f"target_{i+1}"
+                        was_updated = True
+                    
+                    if not target.get("position"):
+                        target["position"] = i+1
+                        was_updated = True
+            
+            # OX 체크 문항 마이그레이션
+            elif question_type == "ox_check":
+                # 진술문과 답변이 JSON 형식이 아닌 경우 변환
+                if question.ox_statements and isinstance(question.ox_statements, str):
+                    try:
+                        question.ox_statements = json.loads(question.ox_statements)
+                        was_updated = True
+                    except Exception as e:
+                        logger.error(f"문항 ID {question.id} ox_statements JSON 변환 오류: {e}")
+                
+                if question.ox_answers and isinstance(question.ox_answers, str):
+                    try:
+                        question.ox_answers = json.loads(question.ox_answers)
+                        was_updated = True
+                    except Exception as e:
+                        logger.error(f"문항 ID {question.id} ox_answers JSON 변환 오류: {e}")
+                
+                # 기본 구조 확인 및 보정
+                if not question.ox_statements:
+                    # PostgreSQL JSON 컬럼에 저장하기 위해 JSON 문자열로 변환
+                    question.ox_statements = json.dumps([], ensure_ascii=False)
+                    was_updated = True
+                    
+                if not question.ox_answers:
+                    # PostgreSQL JSON 컬럼에 저장하기 위해 JSON 문자열로 변환
+                    question.ox_answers = json.dumps([], ensure_ascii=False)
+                    was_updated = True
+                
+                # ID 필드 보정 및 진술문-답변 매핑 확인 (JSON 파싱 후 처리)
+                statements_modified = False
+                for i, statement in enumerate(statements_data):
+                    if not isinstance(statement, dict):
+                        statements_data[i] = {"id": f"statement_{i+1}", "content": str(statement)}
+                        statements_modified = True
+                    elif not statement.get("id"):
+                        statement["id"] = f"statement_{i+1}"
+                        statements_modified = True
+                
+                # 진술문이 수정되었으면 JSON 문자열로 저장
+                if statements_modified:
+                    question.ox_statements = json.dumps(statements_data, ensure_ascii=False)
+                    was_updated = True
+                
+                # 각 진술문에 대한 답변이 있는지 확인 (JSON 파싱 후 처리)
+                statements_data = question.ox_statements_list if hasattr(question, 'ox_statements_list') else (json.loads(question.ox_statements) if question.ox_statements and isinstance(question.ox_statements, str) else [])
+                answers_data = question.ox_answers_list if hasattr(question, 'ox_answers_list') else (json.loads(question.ox_answers) if question.ox_answers and isinstance(question.ox_answers, str) else [])
+                
+                statement_ids = {stmt.get("id") for stmt in statements_data if isinstance(stmt, dict) and stmt.get("id")}
+                answer_statement_ids = {ans.get("statement_id") for ans in answers_data if isinstance(ans, dict) and ans.get("statement_id")}
+                
+                missing_answers = statement_ids - answer_statement_ids
+                if missing_answers:
+                    for stmt_id in missing_answers:
+                        answers_data.append({
+                            "statement_id": stmt_id,
+                            "is_true": None  # 기본값은 null (미선택)
+                        })
+                    # 수정된 답변 목록을 JSON 문자열로 저장
+                    question.ox_answers = json.dumps(answers_data, ensure_ascii=False)
+                    was_updated = True
+            
+            # 문장 하이라이트 문항 마이그레이션
+            elif question_type == "sentence_highlight":
+                # 문장 목록과 정답 문장 목록이 JSON 형식이 아닌 경우 변환
+                if question.text_sentences and isinstance(question.text_sentences, str):
+                    try:
+                        question.text_sentences = json.loads(question.text_sentences)
+                        was_updated = True
+                    except Exception as e:
+                        logger.error(f"문항 ID {question.id} text_sentences JSON 변환 오류: {e}")
+                
+                if question.correct_sentences and isinstance(question.correct_sentences, str):
+                    try:
+                        question.correct_sentences = json.loads(question.correct_sentences)
+                        was_updated = True
+                    except Exception as e:
+                        logger.error(f"문항 ID {question.id} correct_sentences JSON 변환 오류: {e}")
+                
+                # 기본 구조 확인 및 보정
+                if not question.text_sentences and question.text_block:
+                    # 텍스트 블록에서 문장 자동 분리
+                    sentences = re.split(r'([.!?])\s+', question.text_block.strip())
+                    processed_sentences = []
+                    
+                    for i in range(0, len(sentences), 2):
+                        if i + 1 < len(sentences):
+                            processed_sentences.append(sentences[i] + sentences[i+1])
+                        else:
+                            processed_sentences.append(sentences[i])
+                    
+                    # PostgreSQL JSON 컬럼에 저장하기 위해 JSON 문자열로 변환
+                    question.text_sentences = json.dumps(processed_sentences, ensure_ascii=False)
+                    was_updated = True
+                
+                if not question.correct_sentences:
+                    # PostgreSQL JSON 컬럼에 저장하기 위해 JSON 문자열로 변환
+                    question.correct_sentences = json.dumps([], ensure_ascii=False)
+                    was_updated = True
+            
+            # 변경사항이 있으면 저장
+            if was_updated:
+                db.add(question)
+                migrated_questions.append(question)
+                logger.debug(f"문항 ID {question.id} ({question_type}) 마이그레이션 완료")
+        
+        # 변경사항 커밋
+        if migrated_questions:
+            db.commit()
+            logger.debug(f"총 {len(migrated_questions)}개 문항 마이그레이션 완료")
+        else:
+            logger.debug("마이그레이션이 필요한 문항이 없습니다.")
+        
+        # 마이그레이션된 문항 반환
+        result = []
+        for question in migrated_questions:
+            db.refresh(question)
+            
+            # 결과 데이터 생성
+            question_data = {
+                "id": question.id,
+                "title": question.title,
+                "stem": question.stem,
+                "options": question.options_list,
+                "question_type": question.question_type,
+                "correct_answer": question.correct_answer if question.correct_answer is not None else "",
+                "difficulty": question.difficulty,
+                "tags": question.tags_list,
+                "explanation": question.explanation,
+                "ai_response": question.ai_response,
+                "created_at": question.created_at,
+                "updated_at": question.updated_at,
+                "sub_questions": question.sub_questions_list,
+                "sources": question.sources_list
+            }
+            
+            # 문항 유형별 특수 필드 추가
+            if question.question_type == "drag_drop":
+                question_data["drag_items"] = question.drag_items_list
+                question_data["drop_targets"] = question.drop_targets_list
+                question_data["drag_drop_mapping"] = question.drag_drop_mapping_list
+            elif question.question_type == "ox_check":
+                question_data["ox_statements"] = question.ox_statements_list
+                question_data["ox_answers"] = question.ox_answers_list
+            elif question.question_type == "sentence_highlight":
+                question_data["text_block"] = question.text_block
+                question_data["text_sentences"] = question.text_sentences_list
+                question_data["highlight_instruction"] = question.highlight_instruction
+                question_data["correct_sentences"] = question.correct_sentences_list
+            
+            result.append(question_data)
+        
+        return result
+    except Exception as e:
+        logger.error(f"문항 마이그레이션 중 오류 발생: {str(e)}")
+        logger.error(traceback.format_exc())
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"문항 마이그레이션 중 오류 발생: {str(e)}"
+        ) 
+
+@router.get("/questions/{question_id}", response_model=QuestionWithAnswer)
+async def get_question(
+    question_id: int,
+    current_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """특정 ID의 문항을 가져옵니다."""
+    try:
+        logger.info(f"문항 ID {question_id} 조회 요청 - 사용자: {current_user.student_id}")
+        
+        # 문항 조회
+        db_question = db.query(Question).filter(Question.id == question_id).first()
+        if not db_question:
+            logger.error(f"문항 ID {question_id}를 찾을 수 없습니다")
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"문항 ID {question_id}를 찾을 수 없습니다"
+            )
+        
+        # 결과 데이터 구성
+        result = {
+            "id": db_question.id,
+            "title": db_question.title,
+            "stem": db_question.stem,
+            "options": db_question.options_list,
+            "question_type": db_question.question_type,
+            "correct_answer": db_question.correct_answer if db_question.correct_answer is not None else "",
+            "difficulty": db_question.difficulty,
+            "tags": db_question.tags_list,
+            "explanation": db_question.explanation,
+            "ai_response": db_question.ai_response,
+            "created_at": db_question.created_at,
+            "updated_at": db_question.updated_at,
+            "sub_questions": db_question.sub_questions_list,
+            "sources": db_question.sources_list
+        }
+        
+        # 문항 유형별 특수 필드 추가
+        if db_question.question_type == "drag_drop":
+            result["drag_items"] = db_question.drag_items_list
+            result["drop_targets"] = db_question.drop_targets_list
+            result["drag_drop_mapping"] = db_question.drag_drop_mapping_list
+        elif db_question.question_type == "ox_check":
+            result["ox_statements"] = db_question.ox_statements_list
+            result["ox_answers"] = db_question.ox_answers_list
+        elif db_question.question_type == "sentence_highlight":
+            result["text_block"] = db_question.text_block
+            result["text_sentences"] = db_question.text_sentences_list
+            result["highlight_instruction"] = db_question.highlight_instruction
+            result["correct_sentences"] = db_question.correct_sentences_list
+        
+        # Null 값 필터링
+        result = {k: v for k, v in result.items() if v is not None}
+        
+        logger.info(f"문항 ID {question_id} 조회 성공")
+        return result
+    except HTTPException as he:
+        raise he
+    except Exception as e:
+        logger.error(f"문항 조회 중 오류 발생: {str(e)}")
+        logger.error(traceback.format_exc())
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"문항 조회 중 오류 발생: {str(e)}"
+        ) 

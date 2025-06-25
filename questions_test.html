@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Questions API Test</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        button {
+            padding: 10px 15px;
+            margin: 10px 0;
+            background-color: #4CAF50;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        pre {
+            background-color: #f5f5f5;
+            padding: 15px;
+            border-radius: 4px;
+            overflow-x: auto;
+        }
+        textarea {
+            width: 100%;
+            height: 200px;
+            margin-bottom: 10px;
+            padding: 10px;
+            font-family: monospace;
+        }
+    </style>
+</head>
+<body>
+    <h1>Questions API Test</h1>
+    
+    <h2>Create Question</h2>
+    <textarea id="questionData">
+{
+  "title": "기후 변화와 과학적 증거 분석",
+  "stem": "다음 기사를 읽고 기후 변화와 관련된 과학적 증거를 분석하는 문항에 답하세요.",
+  "options": ["기사에 사용된 감정적인 언어와 어조", "연구를 수행한 과학자의 배경과 소속", "지난 10년간의 기후 데이터 분석 결과", "인공지능 알고리즘을 활용한 기상 예측 모델"],
+  "question_type": "mcq",
+  "correct_answer": "지난 10년간의 기후 데이터 분석 결과",
+  "difficulty": 0.5,
+  "tags": ["기후변화", "과학적증거", "인공지능", "환경"],
+  "explanation": "기사에 따르면 지난 10년간의 기후 데이터를 분석하여 온실 가스 증가와 평균 기온 상승 간의 직접적인 상관관계를 밝혀냈다고 합니다.",
+  "ai_response": "기후 변화는 현대 과학의 가장 중요한 연구 주제 중 하나입니다. 제시된 기사들은 기후 변화의 다양한 측면, 특히 데이터 기반의 과학적 증거와 인공지능을 활용한 예측, 그리고 생태계에 미치는 영향에 대해 다루고 있습니다. 과학적 리터러시를 갖추기 위해서는 이러한 정보를 비판적으로 평가하고, 주요 근거를 식별하며, 신뢰할 수 있는 정보 출처를 구분할 수 있어야 합니다."
+}
+    </textarea>
+    <button id="createQuestionBtn">Create Question</button>
+    
+    <h2>Get Questions</h2>
+    <button id="getAllQuestionsBtn">Get All Questions</button>
+    
+    <h2>Response:</h2>
+    <pre id="response">Results will appear here...</pre>
+    
+    <script>
+        document.getElementById('createQuestionBtn').addEventListener('click', async () => {
+            try {
+                const questionData = JSON.parse(document.getElementById('questionData').value);
+                
+                const response = await fetch('http://localhost:8000/api/admin/questions', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(questionData)
+                });
+                
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(JSON.stringify(errorData, null, 2));
+                }
+                
+                const data = await response.json();
+                document.getElementById('response').textContent = JSON.stringify(data, null, 2);
+            } catch (error) {
+                document.getElementById('response').textContent = 'Error: ' + error.message;
+            }
+        });
+        
+        document.getElementById('getAllQuestionsBtn').addEventListener('click', async () => {
+            try {
+                const response = await fetch('http://localhost:8000/api/assessment/questions', {
+                    method: 'GET'
+                });
+                
+                if (!response.ok) {
+                    const errorData = await response.json();
+                    throw new Error(JSON.stringify(errorData, null, 2));
+                }
+                
+                const data = await response.json();
+                document.getElementById('response').textContent = JSON.stringify(data, null, 2);
+            } catch (error) {
+                document.getElementById('response').textContent = 'Error: ' + error.message;
+            }
+        });
+    </script>
+</body>
+</html> 
