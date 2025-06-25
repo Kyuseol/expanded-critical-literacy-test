@@ -77,6 +77,10 @@ async def get_questions(
         options_data = safe_parse_json(q.options, "options", q.id)
         tags_data = safe_parse_json(q.tags, "tags", q.id)
         
+        # Parse additional JSON fields for sentence highlight questions
+        text_sentences_data = safe_parse_json(q.text_sentences, "text_sentences", q.id)
+        correct_sentences_data = safe_parse_json(q.correct_sentences, "correct_sentences", q.id)
+        
         # Create a dictionary with properly parsed JSON fields
         q_dict = {
             "id": q.id,
@@ -91,7 +95,12 @@ async def get_questions(
             "created_at": q.created_at if q.created_at else datetime.now(),
             "updated_at": q.updated_at if q.updated_at else datetime.now(),
             "sub_questions": sub_questions_data,
-            "sources": sources_data
+            "sources": sources_data,
+            # Add fields for sentence highlight questions
+            "text_block": q.text_block,
+            "text_sentences": text_sentences_data,
+            "highlight_instruction": q.highlight_instruction,
+            "correct_sentences": correct_sentences_data
         }
         
         results.append(q_dict)

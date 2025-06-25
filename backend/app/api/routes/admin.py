@@ -708,3 +708,149 @@ async def get_question(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"문항 조회 중 오류 발생: {str(e)}"
         ) 
+
+@router.post("/questions/migrate-to-sqlite", response_model=List[QuestionWithAnswer])
+async def migrate_questions_to_sqlite(
+    current_user: User = Depends(get_current_admin),
+    db: Session = Depends(get_db)
+):
+    """
+    PostgreSQL의 문항 데이터를 SQLite로 마이그레이션합니다.
+    """
+    try:
+        import sqlite3
+        import os
+        from app.core.config import settings
+        
+        logger.debug("PostgreSQL → SQLite 마이그레이션 시작")
+        
+        # PostgreSQL에서 모든 문항 가져오기
+        questions = db.query(Question).all()
+        logger.debug(f"PostgreSQL에서 {len(questions)}개 문항 조회됨")
+        
+        if not questions:
+            logger.debug("PostgreSQL에 마이그레이션할 문항이 없습니다.")
+            return []
+        
+        # SQLite 연결
+        sqlite_path = "/app/literacy.db"
+        sqlite_conn = sqlite3.connect(sqlite_path)
+        sqlite_cursor = sqlite_conn.cursor()
+        
+        # SQLite 테이블 생성
+        sqlite_cursor.execute("""
+            CREATE TABLE IF NOT EXISTS questions (
+                id INTEGER PRIMARY KEY,
+                title TEXT,
+                stem TEXT,
+                options TEXT,
+                question_type TEXT,
+                correct_answer TEXT,
+                difficulty REAL,
+                tags TEXT,
+                explanation TEXT,
+                created_at TIMESTAMP,
+                updated_at TIMESTAMP,
+                ai_response TEXT,
+                sub_questions TEXT,
+                sources TEXT,
+                drag_items TEXT,
+                drop_targets TEXT,
+                drag_drop_mapping TEXT,
+                ox_statements TEXT,
+                ox_answers TEXT,
+                text_block TEXT,
+                text_sentences TEXT,
+                highlight_instruction TEXT,
+                correct_sentences TEXT,
+                checkbox_options TEXT,
+                correct_checkbox_answers TEXT
+            )
+        """)
+        
+        # 기존 SQLite 데이터 삭제
+        sqlite_cursor.execute("DELETE FROM questions")
+        logger.debug("기존 SQLite 데이터 삭제됨")
+        
+        # 마이그레이션된 문항 목록
+        migrated_questions = []
+        
+        def convert_to_sqlite_compatible(value):
+            """PostgreSQL 값을 SQLite 호환 형식으로 변환"""
+            if value is None:
+                return None
+            elif isinstance(value, (list, dict)):
+                return json.dumps(value, ensure_ascii=False)
+            elif hasattr(value, 'isoformat'):  # datetime 객체
+                return value.isoformat()
+            else:
+                return str(value)
+        
+        # 각 문항을 SQLite로 복사
+        for question in questions:
+            try:
+                # PostgreSQL 문항을 dict로 변환 (JSON 필드 자동 파싱)
+                question_dict = question.to_dict()
+                
+                # SQLite에 삽입할 데이터 준비
+                sqlite_data = (
+                    question_dict.get('id'),
+                    question_dict.get('title'),
+                    question_dict.get('stem'),
+                    convert_to_sqlite_compatible(question_dict.get('options')),
+                    question_dict.get('question_type'),
+                    question_dict.get('correct_answer'),
+                    question_dict.get('difficulty'),
+                    convert_to_sqlite_compatible(question_dict.get('tags')),
+                    question_dict.get('explanation'),
+                    convert_to_sqlite_compatible(question_dict.get('created_at')),
+                    convert_to_sqlite_compatible(question_dict.get('updated_at')),
+                    question_dict.get('ai_response'),
+                    convert_to_sqlite_compatible(question_dict.get('sub_questions')),
+                    convert_to_sqlite_compatible(question_dict.get('sources')),
+                    convert_to_sqlite_compatible(question_dict.get('drag_items')),
+                    convert_to_sqlite_compatible(question_dict.get('drop_targets')),
+                    convert_to_sqlite_compatible(question_dict.get('drag_drop_mapping')),
+                    convert_to_sqlite_compatible(question_dict.get('ox_statements')),
+                    convert_to_sqlite_compatible(question_dict.get('ox_answers')),
+                    question_dict.get('text_block'),
+                    convert_to_sqlite_compatible(question_dict.get('text_sentences')),
+                    question_dict.get('highlight_instruction'),
+                    convert_to_sqlite_compatible(question_dict.get('correct_sentences')),
+                    convert_to_sqlite_compatible(question_dict.get('checkbox_options')),
+                    convert_to_sqlite_compatible(question_dict.get('correct_checkbox_answers'))
+                )
+                
+                # SQLite에 삽입
+                sqlite_cursor.execute("""
+                    INSERT INTO questions (
+                        id, title, stem, options, question_type, correct_answer, difficulty, tags, 
+                        explanation, created_at, updated_at, ai_response, sub_questions, sources,
+                        drag_items, drop_targets, drag_drop_mapping, ox_statements, ox_answers,
+                        text_block, text_sentences, highlight_instruction, correct_sentences,
+                        checkbox_options, correct_checkbox_answers
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, sqlite_data)
+                
+                migrated_questions.append(question_dict)
+                logger.debug(f"문항 ID {question.id} SQLite로 마이그레이션 완료")
+                
+            except Exception as e:
+                logger.error(f"문항 ID {question.id} 마이그레이션 중 오류: {e}")
+                continue
+        
+        # SQLite 변경사항 저장
+        sqlite_conn.commit()
+        sqlite_conn.close()
+        
+        logger.debug(f"PostgreSQL → SQLite 마이그레이션 완료: {len(migrated_questions)}개 문항")
+        
+        return migrated_questions
+        
+    except Exception as e:
+        logger.error(f"PostgreSQL → SQLite 마이그레이션 중 오류: {str(e)}")
+        logger.error(traceback.format_exc())
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"PostgreSQL → SQLite 마이그레이션 중 오류: {str(e)}"
+        ) 

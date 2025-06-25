@@ -780,7 +780,7 @@ q_dict = {
 
 ---
 
-*마지막 업데이트: 2025-06-24*
+*마지막 업데이트: 2025-06-25*
 
 ## **14. 어드민 대시보드 데이터 로드 오류 해결 (2025-06-24)**
 
@@ -820,3 +820,82 @@ q_dict = {
 - ✅ API가 정상 응답을 반환하면서 CORS 오류 증상 해소.
 - ✅ 어드민 대시보드에서 3개의 문항 데이터 정상적으로 로드 확인.
 - ✅ 시스템 안정성 추가 확보.
+
+---
+
+## **15. 문장 하이라이트 문항 표시 문제 해결 (2025-06-25)**
+
+### **15.1 문제 상황**
+- 사용자 모드에서 인문, 사회 문항(sentence_highlight 타입)에 접근 시 "No valid text content found for highlighting" 오류 발생
+- 첫 번째 문항(객관식)은 정상 작동하지만, 두 번째, 세 번째 문항에서 텍스트가 표시되지 않음
+- 관리자 모드에서 입력한 문항 세트 정보가 사용자 모드에서 구현되지 않는 문제
+
+### **15.2 근본 원인 분석**
+- **백엔드 API 필드 누락**: `/api/assessment/questions` 엔드포인트에서 sentence_highlight 문항에 필요한 핵심 필드들이 응답에 포함되지 않음
+- **누락된 필드들**:
+  - `text_block`: 하이라이트할 원본 텍스트
+  - `text_sentences`: 미리 분리된 문장 배열
+  - `highlight_instruction`: 하이라이트 지시문
+  - `correct_sentences`: 정답 문장들
+- **프론트엔드 로직**: SentenceHighlight 컴포넌트가 이 필드들을 찾지 못해 오류 발생
+
+### **15.3 해결 과정**
+
+#### **15.3.1 백엔드 API 응답 필드 추가**
+- `backend/app/api/routes/assessment.py`의 `/questions` 엔드포인트 수정
+- sentence_highlight 문항에 필요한 추가 필드들을 API 응답에 포함:
+  ```python
+  # Parse additional JSON fields for sentence highlight questions
+  text_sentences_data = safe_parse_json(q.text_sentences, "text_sentences", q.id)
+  correct_sentences_data = safe_parse_json(q.correct_sentences, "correct_sentences", q.id)
+  
+  # Create a dictionary with properly parsed JSON fields
+  q_dict = {
+      # ... 기존 필드들
+      "sub_questions": sub_questions_data,
+      "sources": sources_data,
+      # Add fields for sentence highlight questions
+      "text_block": q.text_block,
+      "text_sentences": text_sentences_data,
+      "highlight_instruction": q.highlight_instruction,
+      "correct_sentences": correct_sentences_data
+  }
+  ```
+
+#### **15.3.2 Docker 환경 재배포**
+- 백엔드 이미지 재빌드 및 컨테이너 재시작:
+  ```bash
+  docker-compose -f docker-compose.windows.yml build backend
+  docker-compose -f docker-compose.windows.yml up -d backend
+  ```
+
+### **15.4 해결 결과**
+
+#### **15.4.1 성공 지표**
+- ✅ SentenceHighlight 컴포넌트에서 "No valid text content found for highlighting" 오류 완전 해소
+- ✅ 백엔드 API가 필요한 모든 필드를 정상적으로 전송:
+  ```
+  - text_sentences: Array(8) object ← 정상 전송
+  - text_block: 정약용(丁若鏞, 1762-1856)은... ← 텍스트 데이터 존재
+  - text_sentences 검사: true ← 유효성 검사 통과
+  - text_block 검사: true ← 유효성 검사 통과
+  ```
+- ✅ 사용자 답변이 구조화된 형태로 백엔드에 정상 저장:
+  ```json
+  {"highlight_indices":[0],"answer_type":"sentence_highlight","user_answer":"0"}
+  ```
+
+#### **15.4.2 전체 시스템 정상 작동 확인**
+1. **첫 번째 문항 (과학/MCQ)**: 객관식 문항 정상 작동 ✅
+2. **두 번째 문항 (인문/sentence_highlight)**: 문장 하이라이트 정상 작동 ✅
+3. **세 번째 문항 (사회/sentence_highlight)**: 문장 하이라이트 정상 작동 ✅
+4. **평가 제출**: 모든 답변 저장 후 결과 페이지로 정상 이동 ✅
+
+### **15.5 기술적 세부사항**
+- **텍스트 소스 우선순위**: SentenceHighlight 컴포넌트가 다음 순서로 텍스트를 탐색
+  1. `text_sentences` (미리 분리된 문장 배열) - 우선순위 1
+  2. `text_block` (원본 텍스트) - 우선순위 2  
+  3. `ai_response` (AI 생성 응답) - 우선순위 3
+  4. `sources[0].content` (첫 번째 출처) - 우선순위 4
+- **답변 데이터 구조**: 하이라이트 선택 시 인덱스 배열과 메타데이터를 포함한 구조화된 형태로 저장
+- **실시간 저장**: 사용자가 문장을 선택하면 500ms 디바운스 후 자동으로 백엔드에 저장

@@ -1045,6 +1045,35 @@ const adminAPI = {
         throw error;
       });
   },
+  migrateQuestionsToSqlite: () => {
+    console.log("PostgreSQL → SQLite 문항 데이터 마이그레이션 시작");
+    
+    // 인증 토큰 확인
+    const token = localStorage.getItem('token');
+    if (!token) {
+      console.error("No authentication token found");
+      return Promise.reject(new Error("인증이 필요합니다. 로그인 해주세요."));
+    }
+    
+    // 백엔드 PostgreSQL → SQLite 마이그레이션 API 호출
+    return api.post('/api/admin/questions/migrate-to-sqlite', {}, {
+      headers: {
+        'Authorization': `Bearer ${token}`
+      }
+    })
+      .then(response => {
+        console.log(`PostgreSQL → SQLite 마이그레이션 완료: ${response.data.length}개 문항 처리됨`);
+        return response;
+      })
+      .catch(error => {
+        console.error("PostgreSQL → SQLite 마이그레이션 중 오류 발생:", error);
+        if (error.response) {
+          console.error("Response data:", error.response.data);
+          console.error("Response status:", error.response.status);
+        }
+        throw error;
+      });
+  },
 };
 
 // Export the api instance as default, along with the other exports

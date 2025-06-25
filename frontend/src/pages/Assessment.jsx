@@ -28,16 +28,24 @@ const safeString = (val) => {
 };
 
 export const processSubQuestionData = (subQuestion) => {
-  if (!subQuestion) return null;
+  console.log("🔍 processSubQuestionData 호출됨:", subQuestion);
+  
+  if (!subQuestion) {
+    console.warn("❌ subQuestion이 null/undefined입니다");
+    return null;
+  }
   
   try {
     let processedSubQ = { ...subQuestion };
+    console.log("📋 processedSubQ 초기값:", processedSubQ);
     
     // options 필드 처리
     if (typeof processedSubQ.options === 'string') {
       try {
         processedSubQ.options = JSON.parse(processedSubQ.options);
+        console.log("✅ options 파싱 성공:", processedSubQ.options);
       } catch (e) {
+        console.warn("⚠️ options 파싱 실패:", e);
         processedSubQ.options = [];
       }
     }
@@ -48,20 +56,25 @@ export const processSubQuestionData = (subQuestion) => {
       if (typeof processedSubQ[field] === 'string') {
         try {
           processedSubQ[field] = JSON.parse(processedSubQ[field]);
+          console.log(`✅ ${field} 파싱 성공:`, processedSubQ[field]);
         } catch (e) {
+          console.warn(`⚠️ ${field} 파싱 실패:`, e);
           processedSubQ[field] = [];
         }
       }
     });
     
+    console.log("🎯 최종 processedSubQ:", processedSubQ);
     return processedSubQ;
   } catch (error) {
-    console.error("하위 문항 데이터 처리 중 오류:", error);
+    console.error("❌ 하위 문항 데이터 처리 중 오류:", error);
     return null;
   }
 };
 
 const Assessment = () => {
+  console.log("🚀 Assessment 컴포넌트 마운트됨!");
+  
   // ✅ 1. 모든 Hook을 컴포넌트 최상위에서 무조건 호출
   const { user, isAuthenticated } = useAuth();
   const navigate = useNavigate();
@@ -96,24 +109,35 @@ const Assessment = () => {
 
   // ✅ 2. useCallback 정의
   const updateCurrentData = useCallback(() => {
+    console.log("🔄 updateCurrentData 호출됨");
+    console.log("📊 currentQuestionIndex:", currentQuestionIndex);
+    console.log("📋 questions.length:", questions?.length);
+    
     if (!questions || questions.length === 0 || currentQuestionIndex === null || currentQuestionIndex === undefined) {
+      console.warn("❌ updateCurrentData: 기본 조건 불만족");
       return;
     }
     
     const currentQuestionData = questions[currentQuestionIndex];
+    console.log("🎯 선택된 currentQuestionData:", currentQuestionData);
+    
     if (!currentQuestionData) {
+      console.warn("❌ updateCurrentData: currentQuestionData 없음");
       return;
     }
     
     try {
-      setCurrentData({
+      const newCurrentData = {
         prompt: currentQuestionData.prompt || currentQuestionData.stem || "",
         aiResponse: currentQuestionData.ai_response || "",
         sources: Array.isArray(currentQuestionData.sources) ? currentQuestionData.sources : [],
         sub_questions: Array.isArray(currentQuestionData.sub_questions) ? currentQuestionData.sub_questions : [],
-      });
+      };
+      
+      console.log("✅ 새로운 currentData 설정:", newCurrentData);
+      setCurrentData(newCurrentData);
     } catch (err) {
-      console.error("데이터 매핑 중 오류 발생:", err);
+      console.error("❌ 데이터 매핑 중 오류 발생:", err);
     }
   }, [currentQuestionIndex, questions]);
 
@@ -211,12 +235,23 @@ const Assessment = () => {
 
   // ✅ 5. 렌더링 함수 정의
   const renderQuestionByType = () => {
-    if (!currentQuestion) return null;
+    console.log("🎨 renderQuestionByType 호출됨");
+    console.log("📊 currentQuestion:", currentQuestion);
+    console.log("📋 currentData:", currentData);
+    
+    if (!currentQuestion) {
+      console.warn("❌ currentQuestion이 없습니다");
+      return null;
+    }
     
     const questionData = { ...currentQuestion };
     if (currentData.sub_questions?.length > 0) {
       questionData.sub_questions = currentData.sub_questions;
+      console.log("✅ sub_questions 추가됨:", questionData.sub_questions);
     }
+
+    console.log("🎯 최종 questionData:", questionData);
+    console.log("🔍 question_type:", questionData.question_type);
 
     switch (questionData.question_type) {
       case 'drag_drop':
@@ -238,7 +273,7 @@ const Assessment = () => {
       case 'sentence_highlight':
         return (
           <SentenceHighlight
-            question={questionData}
+            questionData={questionData}
             onAnswerChange={handleSpecialQuestionAnswer}
             currentAnswer={answers[questionData.id] || null}
           />
@@ -273,13 +308,14 @@ const Assessment = () => {
                       </Box>
                     );
                   case 'sentence_highlight':
+                    console.log(`🎯 sentence_highlight 하위문항 ${index} 렌더링:`, processedSubQ);
                     return (
                       <Box key={index} sx={{ mb: 3 }}>
                         <Typography variant="h6" gutterBottom>
                           {index + 1}. {safeString(processedSubQ.stem)}
                         </Typography>
                         <SentenceHighlight
-                          question={processedSubQ}
+                          questionData={processedSubQ}
                           onAnswerChange={(value) => handleAnswerChange(index, value)}
                           currentAnswer={answers[questionData.id]?.[index] || null}
                         />

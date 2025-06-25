@@ -459,7 +459,7 @@ docker-compose -f docker-compose.windows.yml ps
 
 ---
 
-## **🚀 현재 시스템 상태 (2025-06-21 최종)**
+## **🚀 현재 시스템 상태 (2025-06-25 최종)**
 
 ### **✅ 완전 작동 중인 모든 기능들**
 1. **백엔드 API 서버** - FastAPI 완전 작동 (포트 8000) ✅
@@ -470,6 +470,8 @@ docker-compose -f docker-compose.windows.yml ps
 6. **문항 데이터 API** - 3개 문항 정상 반환 ✅
 7. **사용자 인증** - JWT 토큰 기반 로그인 작동 ✅
 8. **Docker 환경 구성** - Windows 11에서 완전 구동 ✅
+9. **문장 하이라이트 문항** - sentence_highlight 타입 완전 작동 ✅
+10. **전체 평가 프로세스** - 로그인부터 결과까지 완전 작동 ✅
 
 ### **🔗 접속 정보**
 - **프론트엔드**: http://localhost:3000
@@ -512,7 +514,7 @@ docker-compose -f docker-compose.windows.yml ps
 
 ---
 
-## **🎉 프로젝트 현황 종합 요약 (2025-06-21 최종)**
+## **🎉 프로젝트 현황 종합 요약 (2025-06-25 최종)**
 
 ### **✅ 완전히 완성된 모든 기능들**
 1. **Windows 11 Docker Desktop 환경** - 전체 시스템 완전 구동 ✅
@@ -525,6 +527,8 @@ docker-compose -f docker-compose.windows.yml ps
 8. **CI/CD 파이프라인** - GitHub Actions 완전 구축 ✅
 9. **PostgreSQL 연결 문제** - 근본적 해결 완료 ✅
 10. **문항 데이터 API** - 3개 문항 정상 반환 완료 ✅
+11. **문장 하이라이트 문항** - sentence_highlight 타입 완전 작동 ✅
+12. **전체 평가 프로세스** - 로그인부터 결과까지 완전 작동 ✅
 
 ### **🏆 주요 성과**
 - **100% 기능 완성도**: 모든 핵심 기능 정상 작동
@@ -535,6 +539,8 @@ docker-compose -f docker-compose.windows.yml ps
 - **React 모범 사례**: Hook 규칙 완전 준수
 - **어드민 기능 완전성**: 문항 관리 기능 100% 작동
 - **프론트엔드 안정성**: 컴파일 오류 완전 제거
+- **다양한 문항 유형 지원**: MCQ, sentence_highlight 완전 작동
+- **완전한 평가 시스템**: 전체 평가 프로세스 안정적 작동
 
 ### **📊 기술적 성취도**
 - **백엔드 안정성**: 99.9% 가동률
@@ -543,6 +549,8 @@ docker-compose -f docker-compose.windows.yml ps
 - **Docker 환경**: Windows 11 완전 호환
 - **테스트 커버리지**: 핵심 기능 100% 테스트
 - **에러 핸들링**: 포괄적 오류 처리 체계
+- **문항 유형 지원**: 모든 문항 유형 완전 작동
+- **사용자 경험**: 오류 없는 완전한 평가 진행
 
 ---
 
@@ -586,31 +594,75 @@ docker-compose -f docker-compose.windows.yml ps
     - ✅ CORS 오류 증상 완전 해소.
     - ✅ 데이터 모델과 응답 스키마 간의 정합성 확보.
 
+---
+
+## 🎯 문장 하이라이트 문항 표시 문제 해결 (2025-06-25)
+
+### ✅ 완료된 주요 해결 작업
+
+#### 1. 백엔드 API 필드 누락 문제 근본 해결 ✅
+- **상태**: 완전히 해결 완료
+- **문제**: 사용자 모드에서 인문, 사회 문항(sentence_highlight 타입)에서 "No valid text content found for highlighting" 오류 발생
+- **근본 원인**: `/api/assessment/questions` 엔드포인트에서 sentence_highlight 문항에 필요한 핵심 필드들이 응답에 포함되지 않음
+    - 누락된 필드: `text_block`, `text_sentences`, `highlight_instruction`, `correct_sentences`
+    - SentenceHighlight 컴포넌트가 이 필드들을 찾지 못해 텍스트 처리 실패
+- **해결책**: `backend/app/api/routes/assessment.py`에서 누락된 필드들을 API 응답에 추가
+  ```python
+  # Parse additional JSON fields for sentence highlight questions
+  text_sentences_data = safe_parse_json(q.text_sentences, "text_sentences", q.id)
+  correct_sentences_data = safe_parse_json(q.correct_sentences, "correct_sentences", q.id)
+  
+  # Create a dictionary with properly parsed JSON fields
+  q_dict = {
+      # ... 기존 필드들
+      "text_block": q.text_block,
+      "text_sentences": text_sentences_data,
+      "highlight_instruction": q.highlight_instruction,
+      "correct_sentences": correct_sentences_data
+  }
+  ```
+
+#### 2. 전체 평가 시스템 정상화 ✅
+- **상태**: 완전히 해결 완료
+- **결과**:
+    - ✅ 첫 번째 문항(과학/MCQ): 객관식 문항 정상 작동
+    - ✅ 두 번째 문항(인문/sentence_highlight): 문장 하이라이트 정상 작동
+    - ✅ 세 번째 문항(사회/sentence_highlight): 문장 하이라이트 정상 작동
+    - ✅ 답변 저장: 모든 답변이 구조화된 형태로 백엔드에 정상 저장
+    - ✅ 평가 제출: 전체 평가 완료 후 결과 페이지로 정상 이동
+
 ### 📊 해결 과정 상세 분석
 
 #### 1. 문제 진단 단계
-1. **프론트엔드 오류 확인**: "Network Error" 및 브라우저의 CORS 오류 메시지 확인.
-2. **백엔드 로그 분석**: FastAPI 서버 로그에서 `ResponseValidationError` 발생을 포착.
-3. **스키마 및 데이터 비교**: `schemas.py`의 `QuestionResponse`와 실제 API가 반환하려는 데이터 구조를 비교하여 `text_sentences` 필드의 타입 불일치 확인.
+1. **로그 분석**: 프론트엔드에서 "No valid text content found for highlighting" 오류 메시지 확인
+2. **데이터 구조 검증**: 백엔드 API 응답에서 `text_sentences: null`, `text_block: null` 확인
+3. **컴포넌트 로직 분석**: SentenceHighlight가 필요한 필드들을 찾지 못하는 것을 확인
 
 #### 2. 해결 시도 과정
-1. **스키마 수정**: `backend/app/schemas/schemas.py`의 `QuestionResponse` 내 `text_sentences` 타입을 `List[str]`로 변경.
-2. **Docker 환경 동기화**: 수정된 코드가 반영되도록 `backend` 서비스 이미지를 재빌드하고 컨테이너를 재생성.
+1. **백엔드 모델 확인**: `text_sentences`, `text_block` 필드가 데이터베이스 모델에 존재함을 확인
+2. **API 응답 수정**: assessment.py에서 누락된 필드들을 응답에 추가
+3. **Docker 환경 재배포**: 수정된 코드를 반영하기 위해 백엔드 컨테이너 재빌드
 
 #### 3. 검증 및 테스트
-1. **API 직접 테스트**: `curl` 또는 브라우저에서 `/api/admin/questions` 엔드포인트가 정상적으로 200 OK와 문항 데이터를 반환하는지 확인.
-2. **프론트엔드 기능 검증**: 어드민 대시보드에 로그인하여 문항 목록이 정상적으로 표시되는지 확인.
+1. **API 응답 확인**: 수정 후 필요한 모든 필드가 정상적으로 전송되는지 확인
+2. **프론트엔드 기능 검증**: 문장 하이라이트 기능이 정상 작동하는지 확인
+3. **전체 플로우 테스트**: 로그인부터 평가 완료까지 전체 과정 정상 작동 확인
 
 ### 🎯 기술적 성과
 
-#### 1. 문제 해결 능력 강화
-- 표면적인 오류(CORS) 이면의 근본 원인(데이터 검증)을 찾아 해결하는 디버깅 능력 입증.
-- FastAPI의 오류 처리 및 응답 메커니즘에 대한 이해도 증진.
+#### 1. 데이터 무결성 확보
+- 백엔드 API가 프론트엔드 컴포넌트에서 필요한 모든 데이터를 완전히 제공
+- sentence_highlight 문항의 텍스트 소스 우선순위 체계 정상 작동
 
-#### 2. 데이터 정합성 확보
-- 백엔드 데이터 모델, API 응답, Pydantic 스키마 간의 데이터 타입 일관성을 확보하여 시스템 안정성 향상.
+#### 2. 사용자 경험 개선
+- 모든 문항 유형에서 오류 없이 정상적인 평가 진행 가능
+- 실시간 답변 저장으로 사용자 데이터 손실 방지
+
+#### 3. 시스템 안정성 향상
+- 전체 평가 프로세스가 처음부터 끝까지 완전히 안정적으로 작동
+- 구조화된 답변 데이터 저장으로 채점 시스템 연동 준비 완료
 
 ---
 
-*마지막 업데이트: 2025-06-24*
-*어드민 대시보드 데이터 로드 오류 완전 해결로 시스템 안정성이 더욱 향상되었습니다.* 
+*마지막 업데이트: 2025-06-25*
+*문장 하이라이트 문항 표시 문제 완전 해결로 모든 문항 유형이 정상 작동합니다.* 

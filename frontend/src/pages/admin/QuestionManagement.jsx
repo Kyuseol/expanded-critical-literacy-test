@@ -497,19 +497,21 @@ const QuestionManagement = () => {
   };
 
   // 마이그레이션 핸들러 함수 추가
-  const handleMigrate = async () => {
-    // Open confirmation dialog instead of using window.confirm
+
+
+  const handleMigrateToSqlite = async () => {
+    // Open confirmation dialog for PostgreSQL → SQLite migration
     setConfirmDialog({
       open: true,
-      title: '마이그레이션 확인',
-      message: '기존 문항 데이터를 최신 형식으로 마이그레이션 하시겠습니까? 이 작업은 되돌릴 수 없습니다.',
+      title: 'PostgreSQL → SQLite 마이그레이션 확인',
+      message: 'PostgreSQL의 모든 문항 데이터를 SQLite로 복사하시겠습니까? 이 작업은 SQLite의 기존 데이터를 모두 삭제하고 대체합니다.',
       onConfirm: async () => {
         setConfirmDialog({ ...confirmDialog, open: false });
         setLoading(true);
         
         try {
-          const response = await adminAPI.migrateQuestions();
-          console.log('마이그레이션 결과:', response.data);
+          const response = await adminAPI.migrateQuestionsToSqlite();
+          console.log('PostgreSQL → SQLite 마이그레이션 결과:', response.data);
           
           // 마이그레이션된 문항 개수 확인 (response.data가 배열인지 검증)
           const migratedData = response.data || [];
@@ -517,18 +519,18 @@ const QuestionManagement = () => {
           
           setSnackbar({
             open: true,
-            message: `${migratedCount}개 문항이 성공적으로 마이그레이션되었습니다.`,
+            message: `${migratedCount}개 문항이 PostgreSQL에서 SQLite로 성공적으로 마이그레이션되었습니다.`,
             severity: 'success'
           });
           
           // 문항 목록 새로고침
           await fetchQuestions();
         } catch (error) {
-          console.error('마이그레이션 오류:', error);
+          console.error('PostgreSQL → SQLite 마이그레이션 오류:', error);
           
           setSnackbar({
             open: true,
-            message: `마이그레이션 중 오류가 발생했습니다: ${error.message || '알 수 없는 오류'}`,
+            message: `PostgreSQL → SQLite 마이그레이션 중 오류가 발생했습니다: ${error.message || '알 수 없는 오류'}`,
             severity: 'error'
           });
         } finally {
@@ -695,12 +697,12 @@ const QuestionManagement = () => {
           
           <Button
             variant="outlined"
-            color="secondary"
+            color="primary"
             startIcon={<UploadFileIcon />}
-            onClick={handleMigrate}
+            onClick={handleMigrateToSqlite}
             disabled={loading}
           >
-            문항 마이그레이션
+            마이그레이션
           </Button>
         </Box>
       </Paper>
