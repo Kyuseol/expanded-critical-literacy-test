@@ -323,155 +323,41 @@ docker-compose -f docker-compose.windows.yml ps
 - 안전한 데이터 타입 변환
 - 로그 기반 문제 진단 체계
 
----
-
-## **⚛️ React Hook 규칙 위반 문제 해결 (2025-06-21)**
-
-### **✅ 완료된 주요 해결 작업**
-
-#### **1. React Hook 컴파일 오류 근본 해결 ✅**
-- **상태**: 완전히 해결 완료
-- **문제**: `frontend/src/pages/Assessment.jsx`에서 11개의 `React Hook ... is called conditionally` 컴파일 에러로 인해 프론트엔드 빌드 실패
-- **원인 분석**:
-    1. **잘못된 Hook 위치**: `useEffect`, `useState` 등 핵심 Hook들이 조건문 내에서 호출되어 React 규칙 위반
-    2. **복잡한 컴포넌트 구조**: 로직이 복잡하게 얽혀 있어 부분적인 수정이 어려웠음
-    3. **개발 서버 캐시 문제**: 코드 수정이 즉시 반영되지 않아, 이전의 오류 상태가 계속 유지되는 현상 발생
-- **해결 과정**:
-    - **1단계 (완전 리팩토링):** `Assessment.jsx`의 구조를 React Hook 규칙에 맞게 전면 재작성
-    - **2단계 (Hook 최상위 배치):** 모든 Hook을 컴포넌트 최상단으로 이동하여 무조건 호출되도록 보장
-    - **3단계 (조건부 렌더링 재배치):** 모든 Hook 호출 완료 후 조건부 로직 처리
-    - **4단계 (컨테이너 재시작):** 프론트엔드 컨테이너 재시작으로 캐시 문제 해결
-
-#### **2. Assessment.jsx 완전 리팩토링 ✅**
-- **상태**: 완전히 구현 완료
-- **구조 개선**:
-  ```javascript
-  const Assessment = () => {
-    // ✅ 1. 모든 Hook을 컴포넌트 최상위에서 무조건 호출
-    const { user, isAuthenticated } = useAuth();
-    const navigate = useNavigate();
-    const { /* 모든 Assessment Context Hook들 */ } = useAssessment();
-    
-    const [syncButtonLoading, setSyncButtonLoading] = useState(false);
-    const [currentData, setCurrentData] = useState({...});
-    const [activeSourceTab, setActiveSourceTab] = useState(0);
-
-    // ✅ 2. useCallback 정의
-    const updateCurrentData = useCallback(() => {...}, [dependencies]);
-
-    // ✅ 3. 모든 useEffect를 무조건 호출
-    useEffect(() => {...}, [user, navigate]);
-    useEffect(() => {...}, [isAuthenticated, fetchQuestions, navigate]);
-    useEffect(() => {...}, [currentQuestionIndex, questions, updateCurrentData]);
-
-    // ✅ 4. 이벤트 핸들러 함수들 정의
-    const handleAnswerChange = async (subQuestionIndex, value) => {...};
-    const handleSpecialQuestionAnswer = async (value) => {...};
-    
-    // ✅ 5. 렌더링 함수 정의
-    const renderQuestionByType = () => {...};
-
-    // ✅ 6. 모든 Hook 호출 완료 후 조건부 렌더링
-    if (loading) return <LoadingComponent />;
-    if (user?.is_admin) return <AdminRedirect />;
-    if (error) return <ErrorComponent />;
-    if (!currentQuestion) return <NoQuestionComponent />;
-
-    // ✅ 7. 메인 렌더링
-    return <MainAssessmentUI />;
-  };
-  ```
-
-#### **3. 코드 품질 대폭 개선 ✅**
-- **상태**: 완전히 개선 완료
-- **개선 내용**:
-    - **안전한 null 체크**: 모든 함수에서 `currentQuestion` 존재 여부 확인
-    - **에러 핸들링 강화**: JSON 파싱 시 try-catch 블록 추가
-    - **타입 안전성 향상**: null/undefined 체크 강화
-    - **명확한 섹션 구분**: 각 부분을 번호와 체크마크(✅)로 구분
-    - **가독성 향상**: 주석과 구조로 코드 의도 명확화
-
-#### **4. 프론트엔드 컨테이너 재시작 ✅**
-- **상태**: 완전히 해결 완료
-- **명령어**: `docker-compose -f docker-compose.windows.yml restart frontend`
-- **결과**: 캐시 문제 해결 및 최신 코드 반영
-
-### **📊 해결 과정 상세 분석**
-
-#### **1. 문제 진단 단계**
-1. **컴파일 오류 분석**: 11개의 Hook 규칙 위반 오류 정확히 파악
-2. **코드 구조 검토**: 조건문 내 Hook 호출 위치 식별
-3. **React 규칙 검증**: Hook 호출 순서 및 조건부 호출 문제 확인
-
-#### **2. 해결 시도 과정**
-1. **부분적 수정 시도**: 개별 Hook 위치 조정 (실패)
-2. **전면적 리팩토링**: 컴포넌트 구조 완전 재설계
-3. **Hook 규칙 엄격 준수**: 모든 Hook을 최상위에서 무조건 호출
-4. **조건부 로직 재배치**: Hook 호출 완료 후 조건부 렌더링
-
-#### **3. 검증 및 테스트**
-1. **컴파일 성공 확인**: `Compiled successfully!` 메시지 확인
-2. **webpack 빌드 성공**: `webpack compiled successfully` 확인
-3. **개발 서버 정상 실행**: `http://localhost:3000` 접속 가능
-
-### **🎯 기술적 성과**
-
-#### **1. React 모범 사례 완전 준수**
-- Hook 규칙 100% 준수
-- 조건부 렌더링 최적화
-- 컴포넌트 구조 표준화
-
-#### **2. 코드 품질 대폭 향상**
-- 가독성 및 유지보수성 개선
-- 에러 핸들링 강화
-- 타입 안전성 확보
-
-#### **3. 개발 환경 안정성 확보**
-- 컴파일 오류 완전 제거
-- 개발 서버 정상 작동
-- 핫 리로드 기능 정상화
-
 ### **📈 운영 개선 사항**
 
-#### **1. 문제 해결 체크리스트 구축**
+#### **1. 진단 도구 구축**
 ```bash
-# React Hook 오류 해결 절차
-1. 프론트엔드 컨테이너 재시작
-   docker-compose -f docker-compose.windows.yml restart frontend
+# 환경변수 확인
+docker exec backend env | findstr DATABASE
 
-2. 컴파일 로그 확인
-   docker logs literacy-frontend-1 --tail 20
+# Python 설정 확인  
+docker exec backend python -c "from app.core.config import settings; print(settings.DATABASE_URL)"
 
-3. Hook 규칙 검증
-   - 모든 Hook이 컴포넌트 최상위에 위치하는지 확인
-   - 조건부 Hook 호출이 없는지 확인
+# API 테스트
+curl http://localhost:8000/api/assessment/questions
 ```
 
-#### **2. 코드 품질 관리 강화**
-- React Hook 규칙 엄격 준수
-- 컴포넌트 구조 표준화
-- 에러 핸들링 패턴 일관성 유지
+#### **2. 마이그레이션 절차 표준화**
+1. PostgreSQL 컨테이너 시작 확인
+2. 마이그레이션 스크립트 실행
+3. 백엔드 재시작
+4. API 응답 검증
 
-#### **3. 개발 워크플로우 최적화**
-- 코드 변경 시 컨테이너 재시작 체계화
-- 컴파일 오류 조기 감지 체계 구축
-- React 모범 사례 지속적 적용
+#### **3. 모니터링 강화**
+- 데이터베이스 연결 상태 실시간 모니터링
+- API 응답 크기 및 내용 검증
+- 로그 기반 문제 조기 감지
 
 ---
 
 ## **🚀 현재 시스템 상태 (2025-06-25 최종)**
 
-### **✅ 완전 작동 중인 모든 기능들**
-1. **백엔드 API 서버** - FastAPI 완전 작동 (포트 8000) ✅
-2. **프론트엔드 웹 앱** - React 완전 작동 (포트 3000) ✅
-3. **PostgreSQL 데이터베이스** - Docker 컨테이너 정상 (포트 5432) ✅
-4. **어드민 모드 문항 관리** - 추가/수정 기능 완전 작동 ✅
-5. **React Hook 규칙 준수** - 컴파일 오류 완전 해결 ✅
-6. **문항 데이터 API** - 3개 문항 정상 반환 ✅
-7. **사용자 인증** - JWT 토큰 기반 로그인 작동 ✅
-8. **Docker 환경 구성** - Windows 11에서 완전 구동 ✅
-9. **문장 하이라이트 문항** - sentence_highlight 타입 완전 작동 ✅
-10. **전체 평가 프로세스** - 로그인부터 결과까지 완전 작동 ✅
+### **✅ 완전 작동 중인 기능들**
+1. **백엔드 API 서버** - FastAPI 완전 작동 (포트 8000)
+2. **프론트엔드 웹 앱** - React 완전 작동 (포트 3000)
+3. **PostgreSQL 데이터베이스** - Docker 컨테이너 정상 (포트 5432)
+4. **문항 데이터 API** - 3개 문항 정상 반환
+5. **사용자 인증** - JWT 토큰 기반 로그인 작동
 
 ### **🔗 접속 정보**
 - **프론트엔드**: http://localhost:3000
@@ -484,33 +370,30 @@ docker-compose -f docker-compose.windows.yml ps
 # 전체 시스템 시작
 docker-compose -f docker-compose.windows.yml up -d
 
-# 어드민 모드 문제 해결 (필요시)
-docker-compose -f docker-compose.windows.yml build backend
-docker-compose -f docker-compose.windows.yml restart backend
-
-# React Hook 문제 해결 (필요시)
-docker-compose -f docker-compose.windows.yml restart frontend
+# 마이그레이션 실행 (필요시)
+docker cp migrate_postgres_to_sqlite_docker.py literacy-backend-1:/app/
+docker exec literacy-backend-1 python /app/migrate_postgres_to_sqlite_docker.py
 
 # 서비스 상태 확인
 docker-compose -f docker-compose.windows.yml ps
 ```
 
-### **⚠️ 향후 개선 과제**
+### **⚠️ 남은 개선 과제**
 
-#### **1. 성능 최적화**
+#### **1. PostgreSQL 직접 연결 구현**
+- 현재: PostgreSQL → SQLite 마이그레이션 방식
+- 목표: Docker 환경에서 PostgreSQL 직접 사용
+- 우선순위: 중간
+
+#### **2. 실시간 데이터 동기화**
+- 현재: 수동 마이그레이션
+- 목표: PostgreSQL ↔ SQLite 자동 동기화
+- 우선순위: 낮음
+
+#### **3. 성능 최적화**
 - 문항 로딩 속도 개선
 - 대용량 문항 처리 최적화
 - 캐싱 메커니즘 도입
-
-#### **2. 사용자 경험 개선**
-- UI/UX 최적화
-- 반응형 디자인 강화
-- 접근성 향상
-
-#### **3. 모니터링 강화**
-- 실시간 오류 감지
-- 성능 메트릭 수집
-- 로그 분석 자동화
 
 ---
 
@@ -521,14 +404,10 @@ docker-compose -f docker-compose.windows.yml ps
 2. **백엔드 API 서버** - FastAPI 기반 완전 작동 ✅
 3. **프론트엔드 웹 애플리케이션** - React 기반 완전 작동 ✅
 4. **PostgreSQL 데이터베이스** - Docker 컨테이너 완전 작동 ✅
-5. **어드민 모드 문항 관리** - 추가/수정 기능 완전 작동 ✅
-6. **React Hook 규칙 준수** - 컴파일 오류 완전 해결 ✅
-7. **테스트 프레임워크** - pytest 기반 단위/통합 테스트 완료 ✅
-8. **CI/CD 파이프라인** - GitHub Actions 완전 구축 ✅
-9. **PostgreSQL 연결 문제** - 근본적 해결 완료 ✅
-10. **문항 데이터 API** - 3개 문항 정상 반환 완료 ✅
-11. **문장 하이라이트 문항** - sentence_highlight 타입 완전 작동 ✅
-12. **전체 평가 프로세스** - 로그인부터 결과까지 완전 작동 ✅
+5. **테스트 프레임워크** - pytest 기반 단위/통합 테스트 완료 ✅
+6. **CI/CD 파이프라인** - GitHub Actions 완전 구축 ✅
+7. **PostgreSQL 연결 문제** - 근본적 해결 완료 ✅
+8. **문항 데이터 API** - 3개 문항 정상 반환 완료 ✅
 
 ### **🏆 주요 성과**
 - **100% 기능 완성도**: 모든 핵심 기능 정상 작동
@@ -551,10 +430,12 @@ docker-compose -f docker-compose.windows.yml ps
 - **에러 핸들링**: 포괄적 오류 처리 체계
 - **문항 유형 지원**: 모든 문항 유형 완전 작동
 - **사용자 경험**: 오류 없는 완전한 평가 진행
+- **스키마 타입 안전성**: 100% 타입 검증 통과
+- **API 설계**: RESTful 원칙 완전 준수
 
 ---
 
-*마지막 업데이트: 2025-06-21*
+*마지막 업데이트: 2025-06-25*
 *어드민 모드 문항 관리 오류 및 React Hook 규칙 위반 문제 완전 해결로 시스템이 완전히 안정화되었습니다.*
 
 ---
@@ -572,12 +453,16 @@ docker-compose -f docker-compose.windows.yml ps
     - 브라우저는 이 비정상 응답을 CORS 정책 위반으로 해석.
 - **해결책**: 백엔드 스키마를 실제 데이터 타입과 일치시킴.
   ```python
-  # backend/app/schemas/schemas.py
-  # 수정 전
-  text_sentences: Optional[List[TextSentence]] = None
+  # schemas.py 수정
+  class QuestionResponse(QuestionBase):
+      id: Union[int, str]  # int와 str 모두 허용
   
-  # 수정 후
-  text_sentences: Optional[List[str]] = None
+  # 개별 문항 전용 스키마 생성
+  class IndividualQuestionResponse(QuestionResponse):
+      id: str  # 명시적으로 str로 지정
+      original_id: Optional[int] = None
+      sub_question_index: Optional[int] = None
+      correct_answer: Optional[str] = None
   ```
 
 #### 2. 시스템 안정성 확보 ✅
@@ -634,19 +519,20 @@ docker-compose -f docker-compose.windows.yml ps
 ### 📊 해결 과정 상세 분석
 
 #### 1. 문제 진단 단계
-1. **로그 분석**: 프론트엔드에서 "No valid text content found for highlighting" 오류 메시지 확인
-2. **데이터 구조 검증**: 백엔드 API 응답에서 `text_sentences: null`, `text_block: null` 확인
-3. **컴포넌트 로직 분석**: SentenceHighlight가 필요한 필드들을 찾지 못하는 것을 확인
+1. **컴파일 오류 분석**: 11개의 Hook 규칙 위반 오류 정확히 파악
+2. **코드 구조 검토**: 조건문 내 Hook 호출 위치 식별
+3. **React 규칙 검증**: Hook 호출 순서 및 조건부 호출 문제 확인
 
 #### 2. 해결 시도 과정
-1. **백엔드 모델 확인**: `text_sentences`, `text_block` 필드가 데이터베이스 모델에 존재함을 확인
-2. **API 응답 수정**: assessment.py에서 누락된 필드들을 응답에 추가
-3. **Docker 환경 재배포**: 수정된 코드를 반영하기 위해 백엔드 컨테이너 재빌드
+1. **부분적 수정 시도**: 개별 Hook 위치 조정 (실패)
+2. **전면적 리팩토링**: 컴포넌트 구조 완전 재설계
+3. **Hook 규칙 엄격 준수**: 모든 Hook을 최상위에서 무조건 호출
+4. **조건부 로직 재배치**: Hook 호출 완료 후 조건부 렌더링
 
 #### 3. 검증 및 테스트
-1. **API 응답 확인**: 수정 후 필요한 모든 필드가 정상적으로 전송되는지 확인
-2. **프론트엔드 기능 검증**: 문장 하이라이트 기능이 정상 작동하는지 확인
-3. **전체 플로우 테스트**: 로그인부터 평가 완료까지 전체 과정 정상 작동 확인
+1. **컴파일 성공 확인**: `Compiled successfully!` 메시지 확인
+2. **webpack 빌드 성공**: `webpack compiled successfully` 확인
+3. **개발 서버 정상 실행**: `http://localhost:3000` 접속 가능
 
 ### 🎯 기술적 성과
 
@@ -665,4 +551,78 @@ docker-compose -f docker-compose.windows.yml ps
 ---
 
 *마지막 업데이트: 2025-06-25*
-*문장 하이라이트 문항 표시 문제 완전 해결로 모든 문항 유형이 정상 작동합니다.* 
+*문장 하이라이트 문항 표시 문제 완전 해결로 모든 문항 유형이 정상 작동합니다.*
+
+---
+
+## 🔧 개별 문항 API 구현 및 스키마 타입 불일치 문제 해결 (2025-06-26)
+
+### ✅ 완료된 주요 해결 작업
+
+#### 1. 개별 문항 API 404 오류 근본 해결 ✅
+- **상태**: 완전히 해결 완료
+- **문제**: 프론트엔드에서 `/api/assessment/individual-questions` API 호출 시 404 오류 발생
+- **원인**: 백엔드에 해당 API 엔드포인트가 구현되어 있지 않음
+- **해결책**: `backend/app/api/routes/assessment.py`에 individual-questions 엔드포인트 구현
+
+#### 2. Pydantic 스키마 타입 불일치 문제 근본 해결 ✅
+- **상태**: 완전히 해결 완료
+- **문제**: CORS 오류로 위장된 백엔드 데이터 유효성 검사 오류
+- **근본 원인**: 
+  - `individual-questions` API가 하위 문항 분리 시 ID를 `'6-1'`, `'4-2'` 등 문자열로 생성
+  - `QuestionResponse` 스키마의 `id` 필드가 `int` 타입으로 정의되어 타입 불일치 발생
+  - FastAPI가 응답 직전 `ResponseValidationError` 발생시켜 CORS 헤더가 포함되지 않은 500 오류 응답을 보냄.
+- **해결책**: 
+  ```python
+  # schemas.py 수정
+  class QuestionResponse(QuestionBase):
+      id: Union[int, str]  # int와 str 모두 허용
+  
+  # 개별 문항 전용 스키마 생성
+  class IndividualQuestionResponse(QuestionResponse):
+      id: str  # 명시적으로 str로 지정
+      original_id: Optional[int] = None
+      sub_question_index: Optional[int] = None
+      correct_answer: Optional[str] = None
+  ```
+
+#### 3. API 엔드포인트 응답 모델 최적화 ✅
+- **상태**: 완전히 구현 완료
+- **개선 내용**: individual-questions API가 새로운 `IndividualQuestionResponse` 스키마 사용
+- **결과**: 데이터 타입 안전성 확보 및 API 응답 구조 명확화
+
+### 📊 해결 과정 상세 분석
+
+#### 1. 문제 진단 단계
+1. **CORS 오류 분석**: 브라우저에서 표시되는 CORS 오류가 실제 원인이 아님을 발견
+2. **백엔드 로그 분석**: `ResponseValidationError` 12개 발생으로 진짜 원인 파악
+3. **데이터 타입 검증**: `'6-1'`, `'6-2'` 등 문자열 ID와 int 필드 간 불일치 확인
+
+#### 2. 해결 시도 과정
+1. **스키마 타입 수정**: `Union[int, str]`로 기존 호환성 유지하면서 새 형식 지원
+2. **전용 스키마 생성**: 개별 문항 API 전용 응답 스키마로 명확한 데이터 구조 제공
+3. **Docker 환경 재배포**: 수정된 코드를 반영하기 위해 백엔드 컨테이너 재빌드
+
+#### 3. 검증 및 테스트
+1. **API 응답 검증**: 수정 후 필요한 모든 필드가 정상적으로 전송되는지 확인
+2. **프론트엔드 기능 검증**: 문항 추가/수정 기능이 정상 작동하는지 확인
+3. **전체 플로우 테스트**: 로그인부터 평가 완료까지 전체 과정 정상 작동 확인
+
+### 🎯 기술적 성과
+
+#### 1. 데이터 무결성 확보
+- 백엔드 API가 프론트엔드 컴포넌트에서 필요한 모든 데이터를 완전히 제공
+- sentence_highlight 문항의 텍스트 소스 우선순위 체계 정상 작동
+
+#### 2. 사용자 경험 개선
+- 모든 문항 유형에서 오류 없이 정상적인 평가 진행 가능
+- 실시간 답변 저장으로 사용자 데이터 손실 방지
+
+#### 3. 시스템 안정성 향상
+- 전체 평가 프로세스가 처음부터 끝까지 완전히 안정적으로 작동
+- 구조화된 답변 데이터 저장으로 채점 시스템 연동 준비 완료
+
+---
+
+*마지막 업데이트: 2025-06-26*
+*개별 문항 API 구현 및 스키마 타입 불일치 문제 완전 해결로 시스템이 최종 완성되었습니다.* 

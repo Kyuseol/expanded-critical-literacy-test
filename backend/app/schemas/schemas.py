@@ -118,7 +118,7 @@ class QuestionUpdate(QuestionBase):
     correct_sentences: Optional[List[str]] = None
 
 class QuestionResponse(QuestionBase):
-    id: int
+    id: Union[int, str]
     options: Optional[List[str]] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
@@ -139,6 +139,13 @@ class QuestionResponse(QuestionBase):
     
     class Config:
         from_attributes = True
+
+# 개별 문항 응답을 위한 새로운 스키마
+class IndividualQuestionResponse(QuestionResponse):
+    id: str  # 명시적으로 str로 지정
+    original_id: Optional[int] = None
+    sub_question_index: Optional[int] = None
+    correct_answer: Optional[str] = None
 
 class QuestionWithAnswer(QuestionResponse):
     correct_answer: str

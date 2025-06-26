@@ -38,9 +38,9 @@ export const AssessmentProvider = ({ children }) => {
               sources: Array.isArray(question.sources) ? question.sources : [],
             };
             
-            // sub_questions 처리 (하위 문항이 있는지 확인)
+            // sub_questions 처리 - 백엔드에서 받은 실제 데이터만 사용
             if (Array.isArray(question.sub_questions) && question.sub_questions.length > 0) {
-              // 하위 문항이 있는 경우 처리
+              // 하위 문항이 있는 경우만 처리
               processedQuestion.sub_questions = question.sub_questions.map(sq => ({
                 ...sq,
                 stem: sq.stem || '',
@@ -48,23 +48,11 @@ export const AssessmentProvider = ({ children }) => {
                 question_type: sq.question_type || 'mcq',
                 correct_answer: sq.correct_answer || ''
               }));
+              console.log(`문항 ${question.id}에 ${question.sub_questions.length}개의 하위 문항이 있습니다.`);
             } else {
-              // 하위 문항이 없는 경우 기본 문항 생성
-              console.log("문항에 하위 문항이 없습니다. 기본 문항을 생성합니다:", question.id);
-              
-              processedQuestion.sub_questions = [
-                {
-                  stem: "기사에 따르면 기후 변화 연구에서 가장 중요한 증거는 무엇인가요?",
-                  question_type: "mcq",
-                  options: [
-                    "기사에 사용된 감정적인 언어와 어조",
-                    "연구를 수행한 과학자들의 소속 기관과 연구 방법론", 
-                    "지난 10년간의 기후 데이터 분석 결과",
-                    "인공지능 알고리즘을 활용한 기상 예측 모델"
-                  ],
-                  correct_answer: "지난 10년간의 기후 데이터 분석 결과"
-                }
-              ];
+              // 하위 문항이 없는 경우 null로 설정
+              processedQuestion.sub_questions = null;
+              console.log(`문항 ${question.id}는 단일 문항입니다.`);
             }
             
             return processedQuestion;

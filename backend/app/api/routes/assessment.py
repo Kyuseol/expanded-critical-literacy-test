@@ -10,7 +10,7 @@ from app.models.models import User, Question, Assessment, Answer
 from app.schemas.schemas import (
     QuestionResponse, AnswerCreate, AnswerUpdate, AnswerResponse,
     AssessmentCreate, AssessmentResponse, SubmitAssessment, AssessmentResult,
-    Source, SubQuestion
+    Source, SubQuestion, IndividualQuestionResponse
 )
 from app.api.routes.auth import get_current_user
 from app.services.assessment_service import grade_assessment
@@ -108,6 +108,107 @@ async def get_questions(
     
     print(f"🔍 DEBUG: 최종 반환할 results 길이: {len(results)}")
     return results
+
+@router.get("/individual-questions", response_model=List[IndividualQuestionResponse])
+async def get_individual_questions(
+    db: Session = Depends(get_db)
+):
+    """하위 문항들을 개별 문항으로 분리하여 반환합니다."""
+    print("🔍 DEBUG: get_individual_questions API 호출됨")
+    
+    try:
+        questions = db.query(Question).all()
+        print(f"🔍 DEBUG: 조회된 문항 세트 개수: {len(questions)}")
+        
+        # 개별 문항들을 저장할 리스트
+        individual_questions = []
+        
+        for q in questions:
+            # JSON 필드 파싱 함수
+            def safe_parse_json(field_value, field_name, question_id):
+                if field_value is None:
+                    return None
+                    
+                if not isinstance(field_value, str):
+                    return field_value
+                    
+                try:
+                    return json.loads(field_value)
+                except (json.JSONDecodeError, TypeError):
+                    print(f"Warning: Could not parse {field_name} for question {question_id}")
+                    return None
+            
+            # JSON 필드들 파싱
+            sub_questions_data = safe_parse_json(q.sub_questions, "sub_questions", q.id)
+            sources_data = safe_parse_json(q.sources, "sources", q.id)
+            options_data = safe_parse_json(q.options, "options", q.id)
+            tags_data = safe_parse_json(q.tags, "tags", q.id)
+            text_sentences_data = safe_parse_json(q.text_sentences, "text_sentences", q.id)
+            correct_sentences_data = safe_parse_json(q.correct_sentences, "correct_sentences", q.id)
+            
+            # 하위 문항이 있는 경우 각각을 개별 문항으로 분리
+            if sub_questions_data and isinstance(sub_questions_data, list) and len(sub_questions_data) > 0:
+                for i, sub_q in enumerate(sub_questions_data):
+                    # 개별 문항 생성 (상위 문항의 정보 + 하위 문항의 정보)
+                    individual_question = {
+                        "id": f"{q.id}-{i+1}",  # 고유 ID 생성
+                        "original_id": q.id,    # 원본 문항 ID
+                        "sub_question_index": i,
+                        "title": f"{q.title} - 문항 {i+1}",
+                        "stem": sub_q.get("stem", ""),
+                        "options": sub_q.get("options", []),
+                        "question_type": sub_q.get("question_type", "mcq"),
+                        "difficulty": sub_q.get("difficulty", q.difficulty),
+                        "tags": tags_data,
+                        "explanation": sub_q.get("explanation", ""),
+                        "ai_response": q.ai_response,  # 상위 문항의 AI 응답 유지
+                        "created_at": q.created_at if q.created_at else datetime.now(),
+                        "updated_at": q.updated_at if q.updated_at else datetime.now(),
+                        "sub_questions": None,  # 개별 문항에서는 하위 문항 없음
+                        "sources": sources_data,  # 상위 문항의 출처 유지
+                        "text_block": q.text_block,  # sentence_highlight용
+                        "text_sentences": text_sentences_data,  # sentence_highlight용
+                        "highlight_instruction": q.highlight_instruction,
+                        "correct_sentences": correct_sentences_data,
+                        "correct_answer": sub_q.get("correct_answer", "")
+                    }
+                    individual_questions.append(individual_question)
+            else:
+                # 하위 문항이 없는 경우 메인 문항을 그대로 추가
+                main_question = {
+                    "id": str(q.id),
+                    "original_id": q.id,
+                    "sub_question_index": None,
+                    "title": q.title,
+                    "stem": q.stem,
+                    "options": options_data,
+                    "question_type": q.question_type,
+                    "difficulty": q.difficulty,
+                    "tags": tags_data,
+                    "explanation": q.explanation,
+                    "ai_response": q.ai_response,
+                    "created_at": q.created_at if q.created_at else datetime.now(),
+                    "updated_at": q.updated_at if q.updated_at else datetime.now(),
+                    "sub_questions": None,
+                    "sources": sources_data,
+                    "text_block": q.text_block,
+                    "text_sentences": text_sentences_data,
+                    "highlight_instruction": q.highlight_instruction,
+                    "correct_sentences": correct_sentences_data
+                }
+                individual_questions.append(main_question)
+        
+        print(f"🔍 DEBUG: 분리된 개별 문항 개수: {len(individual_questions)}")
+        return individual_questions
+        
+    except Exception as e:
+        print(f"❌ DEBUG: 개별 문항 조회 중 오류: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"문항을 불러오는 중 오류가 발생했습니다: {str(e)}"
+        )
 
 @router.post("/start", response_model=AssessmentResponse)
 async def start_assessment(
