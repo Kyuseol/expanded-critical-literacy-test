@@ -57,12 +57,12 @@ const OXCheck = ({ question, onChange, userAnswer }) => {
     }
   }, [question, userAnswer]);
 
-  // 사용자 선택 변경 핸들러
-  const handleAnswer = (statementId, value) => {
+  // 사용자 선택 변경 핸들러 (index 기반으로 변경)
+  const handleAnswer = (statementIndex, value) => {
     const isTrue = value === 'O';
     const newAnswers = {
       ...answers,
-      [statementId]: isTrue,
+      [statementIndex]: isTrue,
     };
     setAnswers(newAnswers);
     onChange(newAnswers);
@@ -92,25 +92,25 @@ const OXCheck = ({ question, onChange, userAnswer }) => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {statements.map((statement) => (
-              <TableRow key={statement.id}>
+            {statements.map((statement, index) => (
+              <TableRow key={index}>
                 <TableCell>
-                  <Typography>{statement.content}</Typography>
+                  <Typography>{statement}</Typography>
                 </TableCell>
                 <TableCell align="center">
                   <Radio
-                    checked={answers[statement.id] === true}
-                    onChange={(e) => handleAnswer(statement.id, e.target.value)}
+                    checked={answers[index] === true}
+                    onChange={(e) => handleAnswer(index, e.target.value)}
                     value="O"
-                    name={`radio-${statement.id}`}
+                    name={`radio-${index}`}
                   />
                 </TableCell>
                 <TableCell align="center">
                   <Radio
-                    checked={answers[statement.id] === false}
-                    onChange={(e) => handleAnswer(statement.id, e.target.value)}
+                    checked={answers[index] === false}
+                    onChange={(e) => handleAnswer(index, e.target.value)}
                     value="X"
-                    name={`radio-${statement.id}`}
+                    name={`radio-${index}`}
                   />
                 </TableCell>
               </TableRow>

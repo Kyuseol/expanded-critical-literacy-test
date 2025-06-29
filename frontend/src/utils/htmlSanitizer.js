@@ -149,191 +149,96 @@ const extractBodyContent = (htmlString) => {
 };
 
 /**
- * HTML 문자열을 정화하여 안전한 HTML만 남김
+ * HTML 콘텐츠를 안전하게 정화하는 함수
  */
 export const sanitizeHTML = (html) => {
-  if (!html || typeof html !== 'string') return '';
-  
-  // 🔍 완전한 HTML 문서인 경우 body 내용만 추출
-  const doctypePattern = /<!DOCTYPE\s+html/i;
-  const htmlStructurePattern = /<(html|head|body)[^>]*>/i;
-  
-  let processedHTML = html;
-  if (doctypePattern.test(html) || htmlStructurePattern.test(html)) {
-    console.log('🔍 완전한 HTML 문서 감지, body 내용 추출 중...');
-    processedHTML = extractBodyContent(html);
-    console.log(`📄 추출된 내용: "${processedHTML.substring(0, 100)}..."`);
+  if (!html || typeof html !== 'string') {
+    return '';
   }
-  
+
   try {
     // DOMParser를 사용하여 HTML 파싱
     const parser = new DOMParser();
     
-    // HTML 구조를 보장하기 위해 완전한 HTML로 래핑
-    const wrappedHTML = processedHTML.includes('<body>') || processedHTML.includes('<html>') 
-      ? processedHTML 
-      : `<html><body>${processedHTML}</body></html>`;
-      
+    // 🔧 단순한 div 래핑
+    const wrappedHTML = `<div>${html}</div>`;
     const doc = parser.parseFromString(wrappedHTML, 'text/html');
-    
-    // 모든 요소를 순회하며 정화
-    const walkNodes = (node) => {
-      // null이나 undefined 노드 체크
-      if (!node) {
-        console.warn('⚠️ walkNodes: null 노드 발견, 건너뜀');
-        return;
-      }
-      
-      // 텍스트 노드는 그대로 유지
-      if (node.nodeType === Node.TEXT_NODE) {
-        return;
-      }
-      
-      // 요소 노드 처리
-      if (node.nodeType === Node.ELEMENT_NODE) {
-        const tagName = node.tagName.toLowerCase();
-        
-        // 🔧 안전한 태그 처리: 허용되지 않은 태그도 DOM 구조를 파괴하지 않고 안전하게 처리
-        if (!ALLOWED_TAGS[tagName]) {
-          // body, html, head 같은 구조 태그는 보존하되 내용만 처리
-          if (['html', 'head', 'body'].includes(tagName)) {
-            console.log(`🏗️ 구조 태그 ${tagName} 보존, 내용만 처리`);
-            // 구조 태그는 제거하지 않고 자식들만 처리
-          } else {
-            // 일반 태그는 내용은 보존하되 태그만 제거
-            const textContent = node.textContent || '';
-            if (node.parentNode && textContent.trim()) {
-              const textNode = doc.createTextNode(textContent);
-              try {
-                node.parentNode.replaceChild(textNode, node);
-                console.log(`🔄 태그 제거됨: <${tagName}> → "${textContent.substring(0, 50)}..."`);
-                return; // 교체된 노드는 더 이상 처리하지 않음
-              } catch (error) {
-                console.warn(`⚠️ 노드 교체 실패 (${tagName}):`, error);
-                // 교체 실패 시 속성만 제거하고 태그는 유지
-                Array.from(node.attributes).forEach(attr => {
-                  node.removeAttribute(attr.name);
-                });
-              }
-            }
-          }
-        }
-        
-        // 허용된 속성만 유지
-        const allowedAttrs = ALLOWED_TAGS[tagName] || [];
-        const attributes = Array.from(node.attributes);
-        
-        attributes.forEach(attr => {
-          const attrName = attr.name.toLowerCase();
-          
-          // 허용되지 않은 속성 제거
-          if (!allowedAttrs.includes(attrName)) {
-            node.removeAttribute(attr.name);
-            return;
-          }
-          
-          // URL 속성 검증 (src, href 등)
-          if (['src', 'href'].includes(attrName)) {
-            const url = attr.value.trim();
-            if (!isValidURL(url)) {
-              node.removeAttribute(attr.name);
-              console.warn(`🚫 부적절한 URL 제거: ${url}`);
-              return;
-            }
-          }
-          
-          // style 속성 정화
-          if (attrName === 'style') {
-            const cleanStyle = sanitizeStyle(attr.value);
-            if (cleanStyle) {
-              node.setAttribute('style', cleanStyle);
-            } else {
-              node.removeAttribute('style');
-            }
-          }
-        });
-        
-        // 이벤트 핸들러 속성 완전 제거
-        EVENT_HANDLERS.forEach(handler => {
-          if (node.hasAttribute(handler)) {
-            node.removeAttribute(handler);
-            console.warn(`🚫 이벤트 핸들러 제거: ${handler}`);
-          }
-        });
-      }
-      
-      // 자식 노드들 재귀적으로 처리
-      if (node.childNodes && node.childNodes.length > 0) {
-        const children = Array.from(node.childNodes);
-        children.forEach(child => {
-          if (child) {
-            walkNodes(child);
-          }
-        });
-      }
-    };
-    
-    // body가 존재하는지 확인 후 정화
-    if (!doc.body) {
-      console.warn('⚠️ HTML 파싱 후 body 요소가 없음, documentElement 사용');
-      // body가 없는 경우 documentElement나 대안 사용
-      if (doc.documentElement) {
-        walkNodes(doc.documentElement);
-        const result = doc.documentElement.innerHTML;
-        return result;
-      } else {
-        // 완전히 파싱에 실패한 경우 안전하게 이스케이프
-        console.warn('⚠️ HTML 파싱 완전 실패, 이스케이프 처리');
-        return escapeHTML(processedHTML);
-      }
+
+    const bodyContent = doc.body;
+    if (bodyContent) {
+      // 안전하지 않은 요소들 제거
+      walkNodes(bodyContent);
+      return bodyContent.innerHTML;
     }
-    
-    // body의 innerHTML을 미리 백업
-    let bodyBackup = doc.body.innerHTML;
-    console.log('💾 body 내용 백업 완료');
-    
-    // body 전체를 정화
-    walkNodes(doc.body);
-    
-    let result;
-    // 정화된 HTML 반환 (다시 한 번 안전성 체크)
-    if (!doc.body) {
-      console.warn('⚠️ walkNodes 실행 후 body가 null이 됨, 백업된 내용으로 다시 처리');
-      // 백업된 내용을 새로운 body에 다시 파싱
-      const newDoc = new DOMParser().parseFromString(`<body>${bodyBackup}</body>`, 'text/html');
-      if (newDoc.body) {
-        walkNodes(newDoc.body);
-        result = newDoc.body.innerHTML;
-        console.log('🔄 백업 내용으로 재처리 성공');
-      } else {
-        console.warn('⚠️ 백업 내용 재처리도 실패, 안전한 HTML 반환');
-        // 최후의 수단: 간단한 태그 정화만 실행
-        result = bodyBackup
-          .replace(/<script[^>]*>.*?<\/script>/gi, '')
-          .replace(/<iframe[^>]*>.*?<\/iframe>/gi, '')
-          .replace(/on\w+="[^"]*"/gi, '')
-          .replace(/javascript:/gi, '');
-      }
-    } else {
-      try {
-        result = doc.body.innerHTML;
-      } catch (innerError) {
-        console.warn('⚠️ body.innerHTML 접근 실패, 백업 사용:', innerError);
-        result = bodyBackup;
-      }
-    }
-    
-    // 🔍 정화 결과 로깅
-    if (result !== processedHTML) {
-      console.log(`🧹 HTML 정화 완료: "${result.substring(0, 100)}..."`);
-    }
-    
-    return result;
+
+    return html;
     
   } catch (error) {
-    console.error('HTML 정화 중 오류 발생:', error);
-    // 오류 발생 시 안전하게 HTML 태그 제거
-    return escapeHTML(processedHTML);
+    console.error('HTML 정화 중 오류:', error);
+    return html; // 원본 반환
+  }
+};
+
+/**
+ * DOM 노드를 순회하며 안전하지 않은 요소 제거
+ */
+const walkNodes = (node) => {
+  if (!node) return;
+  
+  // 텍스트 노드는 그대로 유지
+  if (node.nodeType === Node.TEXT_NODE) {
+    return;
+  }
+  
+  // 요소 노드 처리
+  if (node.nodeType === Node.ELEMENT_NODE) {
+    const tagName = node.tagName.toLowerCase();
+    
+    // 허용되지 않은 태그 제거
+    if (!ALLOWED_TAGS[tagName]) {
+      const textContent = node.textContent || '';
+      if (node.parentNode) {
+        const textNode = node.ownerDocument.createTextNode(textContent);
+        node.parentNode.replaceChild(textNode, node);
+        return;
+      }
+    }
+    
+    // 허용된 속성만 유지
+    const allowedAttrs = ALLOWED_TAGS[tagName] || [];
+    const attributes = Array.from(node.attributes);
+    
+    attributes.forEach(attr => {
+      const attrName = attr.name.toLowerCase();
+      
+      if (!allowedAttrs.includes(attrName)) {
+        node.removeAttribute(attr.name);
+        return;
+      }
+      
+      // style 속성 정화
+      if (attrName === 'style') {
+        const cleanStyle = sanitizeStyle(attr.value);
+        if (cleanStyle) {
+          node.setAttribute('style', cleanStyle);
+        } else {
+          node.removeAttribute('style');
+        }
+      }
+    });
+    
+    // 이벤트 핸들러 제거
+    EVENT_HANDLERS.forEach(handler => {
+      if (node.hasAttribute(handler)) {
+        node.removeAttribute(handler);
+      }
+    });
+  }
+  
+  // 자식 노드들 재귀적으로 처리
+  if (node.childNodes && node.childNodes.length > 0) {
+    const children = Array.from(node.childNodes);
+    children.forEach(child => walkNodes(child));
   }
 };
 

@@ -156,7 +156,7 @@ async def get_questions(
     print(f"🔍 DEBUG: 최종 반환할 results 길이: {len(results)}")
     return results
 
-@router.get("/individual-questions", response_model=List[IndividualQuestionResponse])
+@router.get("/individual-questions")
 async def get_individual_questions(
     db: Session = Depends(get_db)
 ):
@@ -205,9 +205,10 @@ async def get_individual_questions(
                 for i, sub_q in enumerate(sub_questions_data):
                     # 상위 문항의 데이터를 기본으로 복사
                     individual_question = {
-                        "id": f"{q.id}-{i+1}", "original_id": q.id,
-                        "title": f"{q.title} - 문항 {i+1}", "stem": q.stem,
-                        "material": q.material,
+                        "id": f"{q.id}-{i+1}",
+                        "original_id": q.id,
+                        "title": sub_q.get('title') or q.title,
+                        "stem": sub_q.get('stem') or q.stem,
                         "question_type": q.question_type,
                         "options": options_data, "difficulty": q.difficulty,
                         "explanation": q.explanation,
@@ -319,7 +320,6 @@ async def get_individual_questions(
                 q_dict = {
                     "id": str(q.id), "original_id": q.id,
                     "title": q.title, "stem": q.stem,
-                    "material": q.material,
                     "question_type": q.question_type,
                     "options": options_data, "difficulty": q.difficulty,
                     "explanation": q.explanation,
@@ -410,7 +410,19 @@ async def get_individual_questions(
                 individual_questions.append(q_dict)
 
         print(f"🔍 DEBUG: 최종 반환할 개별 문항 수: {len(individual_questions)}")
-        return individual_questions
+        
+        # datetime 객체를 문자열로 변환하여 JSON 직렬화 문제 해결
+        for question in individual_questions:
+            if 'created_at' in question and question['created_at']:
+                if hasattr(question['created_at'], 'isoformat'):
+                    question['created_at'] = question['created_at'].isoformat()
+            if 'updated_at' in question and question['updated_at']:
+                if hasattr(question['updated_at'], 'isoformat'):
+                    question['updated_at'] = question['updated_at'].isoformat()
+        
+        # JSONResponse로 직접 반환하여 Pydantic 검증 우회
+        from fastapi.responses import JSONResponse
+        return JSONResponse(content=individual_questions)
 
     except Exception as e:
         import traceback

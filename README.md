@@ -114,6 +114,163 @@ docker-compose up --build
 docker-compose -f docker-compose.test.yml up --build
 ```
 
+### 프로덕션 환경
+
+```bash
+docker-compose -f docker-compose.prod.yml up --build -d
+```
+
+## 🌐 웹 배포 가이드
+
+### 🚀 빠른 배포 (권장)
+
+1. **환경 변수 설정**
+   ```bash
+   cp env.production.example .env
+   # .env 파일을 편집하여 실제 값으로 수정
+   ```
+
+2. **배포 스크립트 실행**
+   ```bash
+   chmod +x deploy.sh
+   ./deploy.sh
+   ```
+
+### 🏗️ 수동 배포
+
+1. **서버 준비**
+   - Docker 및 Docker Compose 설치
+   - Git 설치
+   - 포트 80, 8000, 5432 개방
+
+2. **소스 코드 클론**
+   ```bash
+   git clone https://github.com/your-username/literacy.git
+   cd literacy
+   ```
+
+3. **환경 변수 설정**
+   ```bash
+   cp env.production.example .env
+   nano .env  # 실제 값으로 수정
+   ```
+
+4. **데이터베이스 초기화**
+   ```bash
+   # PostgreSQL 데이터 마이그레이션 (필요시)
+   docker-compose -f docker-compose.prod.yml up db -d
+   # 기존 데이터가 있다면 migrate_postgres_to_sqlite_docker.py 실행
+   ```
+
+5. **애플리케이션 시작**
+   ```bash
+   docker-compose -f docker-compose.prod.yml up --build -d
+   ```
+
+### ☁️ 클라우드 배포 옵션
+
+#### AWS EC2 배포
+1. **EC2 인스턴스 생성** (Ubuntu 20.04 LTS, t3.medium 권장)
+2. **보안 그룹 설정** (포트 80, 443, 22 개방)
+3. **도메인 연결** (Route 53 또는 외부 DNS)
+4. **SSL 인증서** (Let's Encrypt 또는 AWS Certificate Manager)
+
+#### DigitalOcean Droplet 배포
+1. **Droplet 생성** (Ubuntu, $20/월 이상 권장)
+2. **도메인 연결**
+3. **방화벽 설정**
+4. **SSL 인증서 설치**
+
+#### Google Cloud Platform 배포
+1. **Compute Engine 인스턴스 생성**
+2. **네트워크 설정**
+3. **도메인 연결**
+4. **HTTPS 설정**
+
+### 🔒 SSL/HTTPS 설정
+
+#### Let's Encrypt 사용 (무료)
+```bash
+# Certbot 설치
+sudo apt update
+sudo apt install certbot python3-certbot-nginx
+
+# 인증서 발급
+sudo certbot --nginx -d your-domain.com
+
+# 자동 갱신 설정
+sudo crontab -e
+# 다음 줄 추가: 0 12 * * * /usr/bin/certbot renew --quiet
+```
+
+#### Nginx 설정 (HTTPS)
+```nginx
+server {
+    listen 80;
+    server_name your-domain.com;
+    return 301 https://$server_name$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name your-domain.com;
+    
+    ssl_certificate /etc/letsencrypt/live/your-domain.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/your-domain.com/privkey.pem;
+    
+    # 나머지 설정은 frontend/nginx.conf 참조
+}
+```
+
+### 📊 모니터링 및 유지보수
+
+#### 로그 확인
+```bash
+# 전체 서비스 로그
+docker-compose -f docker-compose.prod.yml logs
+
+# 특정 서비스 로그
+docker-compose -f docker-compose.prod.yml logs backend
+docker-compose -f docker-compose.prod.yml logs frontend
+docker-compose -f docker-compose.prod.yml logs db
+```
+
+#### 백업
+```bash
+# 데이터베이스 백업
+docker exec literacy-db-1 pg_dump -U literacy_user literacy_db > backup_$(date +%Y%m%d).sql
+
+# 자동 백업 스크립트 (crontab)
+0 2 * * * /path/to/backup_script.sh
+```
+
+#### 업데이트
+```bash
+# 소스 코드 업데이트
+git pull origin main
+
+# 서비스 재시작
+docker-compose -f docker-compose.prod.yml down
+docker-compose -f docker-compose.prod.yml up --build -d
+```
+
+### 🎯 성능 최적화
+
+#### 프론트엔드
+- Nginx 압축 활성화
+- 정적 파일 캐싱
+- CDN 사용 (CloudFlare 등)
+
+#### 백엔드
+- Gunicorn 워커 수 조정
+- 데이터베이스 연결 풀 최적화
+- Redis 캐싱 (선택사항)
+
+#### 데이터베이스
+- 인덱스 최적화
+- 정기적인 VACUUM 실행
+- 연결 수 모니터링
+
 ## 🌍 환경별 설정
 
 ### 개발 환경 (Development)

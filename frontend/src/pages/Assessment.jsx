@@ -69,6 +69,62 @@ const Assessment = () => {
     }
   }, [isAuthenticated, navigate]);
 
+  // 중복된 HTML 엘리먼트 제거
+  useEffect(() => {
+    const removeDuplicateElements = () => {
+      try {
+        // XPath: /html/body/div/div/div/div[2]/div[2]/div[2]/div/div[2]/div/h6
+        // CSS 선택자로 변환하여 해당 엘리먼트 찾기
+        const duplicateElements = document.querySelectorAll('h6.MuiTypography-h6');
+        
+        duplicateElements.forEach((element) => {
+          // 특정 중복 내용이 포함된 h6 엘리먼트만 제거
+          const textContent = element.textContent || '';
+          const innerHTML = element.innerHTML || '';
+          
+          console.log('🔍 h6 엘리먼트 검사:', {
+            textLength: textContent.length,
+            htmlLength: innerHTML.length,
+            preview: textContent.substring(0, 100) + '...'
+          });
+          
+          // 문항 10번 중복 엘리먼트 제거 (인문 영역)
+          if ((textContent.includes('수민이는 다산의 사상에 대한 보고서를 작성하던 중') || 
+               innerHTML.includes('수민이는 다산의 사상에 대한 보고서를 작성하던 중')) && 
+              (textContent.includes('보기') || innerHTML.includes('보기') || 
+               textContent.includes('＜보기＞') || innerHTML.includes('＜보기＞') ||
+               innerHTML.includes('&lt;보기&gt;')) && 
+              (textContent.includes('다산 정약용의 이단론') || innerHTML.includes('다산 정약용의 이단론'))) {
+            console.log('🗑️ 문항 10번 중복된 h6 엘리먼트 제거:', element);
+            element.remove();
+          }
+          
+          // 문항 8번 중복 엘리먼트 제거 (사회 영역)
+          else if ((textContent.includes('지은이는 다음과 같은 선생님의 조언에 따라') || 
+                    innerHTML.includes('지은이는 다음과 같은 선생님의 조언에 따라')) && 
+                   (textContent.includes('선생님의 조언') || innerHTML.includes('선생님의 조언') ||
+                    textContent.includes('＜선생님의 조언＞') || innerHTML.includes('＜선생님의 조언＞') ||
+                    innerHTML.includes('&lt;선생님의 조언&gt;')) && 
+                   (textContent.includes('출처 검증 텍스트') || innerHTML.includes('출처 검증 텍스트') ||
+                    textContent.includes('＜출처 검증 텍스트＞') || innerHTML.includes('＜출처 검증 텍스트＞') ||
+                    innerHTML.includes('&lt;출처 검증 텍스트&gt;')) && 
+                   (textContent.includes('지니 계수는 소득의 불평등 정도를 나타내는') || 
+                    innerHTML.includes('지니 계수는 소득의 불평등 정도를 나타내는'))) {
+            console.log('🗑️ 문항 8번 중복된 h6 엘리먼트 제거:', element);
+            element.remove();
+          }
+        });
+      } catch (error) {
+        console.error('중복 엘리먼트 제거 중 오류:', error);
+      }
+    };
+
+    // 컴포넌트 렌더링 후 약간의 지연을 두고 실행
+    const timeoutId = setTimeout(removeDuplicateElements, 500);
+    
+    return () => clearTimeout(timeoutId);
+  }, [currentQuestionIndex, individualQuestions]);
+
   // 개별 문항 가져오기
   const fetchIndividualQuestions = async () => {
     try {
