@@ -100,7 +100,7 @@ class Settings(BaseSettings):
     @property
     def CORS_ALLOW_HEADERS(self) -> List[str]:
         if self.ENVIRONMENT == "production":
-            return ["Content-Type", "Authorization", "Accept"]
+            return ["Content-Type", "Authorization", "Accept", "x-disable-websocket"]
         else:
             return ["*"]
     

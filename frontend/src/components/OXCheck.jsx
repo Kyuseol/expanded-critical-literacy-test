@@ -11,59 +11,70 @@ import {
   Paper,
   Radio,
   RadioGroup,
-  FormControlLabel
+  FormControlLabel,
+  Alert
 } from '@mui/material';
 
 // OX 체크형 문항 컴포넌트
-const OXCheck = ({ question, userAnswer, onChange }) => {
+const OXCheck = ({ question, onChange, userAnswer }) => {
+  // 디버깅 로그 추가
+  console.log('OXCheck 컴포넌트 렌더링:', { 
+    question: question,
+    userAnswer: userAnswer,
+    question_type: question?.question_type,
+    ox_statements: question?.ox_statements,
+    ox_statements_length: question?.ox_statements?.length || 0
+  });
+  
   // 진술문 목록
   const [statements, setStatements] = useState([]);
-  // 사용자 선택 (각 진술문별 O/X 선택)
-  const [selections, setSelections] = useState({});
+  const [answers, setAnswers] = useState({});
 
   // 초기 데이터 설정
   useEffect(() => {
-    if (question && question.ox_statements) {
-      setStatements(question.ox_statements || []);
-    }
-
-    // 저장된 사용자 답변이 있으면 복원
-    if (userAnswer) {
-      try {
-        const parsedAnswer = typeof userAnswer === 'string' 
-          ? JSON.parse(userAnswer) 
-          : userAnswer;
-        setSelections(parsedAnswer);
-      } catch (e) {
-        console.error('답변 파싱 오류:', e);
-        setSelections({});
+    console.log('OXCheck useEffect 실행:', { 
+      question_type: question?.question_type,
+      ox_statements: question?.ox_statements,
+      ox_statements_length: question?.ox_statements?.length || 0
+    });
+    
+    if (question && Array.isArray(question.ox_statements)) {
+      console.log('OX 진술문 설정:', question.ox_statements);
+      setStatements(question.ox_statements);
+      
+      // 기존 답변이 있으면 복원
+      if (userAnswer && typeof userAnswer === 'object') {
+        console.log('기존 답변 복원:', userAnswer);
+        setAnswers(userAnswer);
       }
     } else {
-      // 초기화: 각 진술문에 대해 기본값 null (선택 안함)
-      const initialSelections = {};
-      if (question && question.ox_statements) {
-        question.ox_statements.forEach(statement => {
-          initialSelections[statement.id] = null;
-        });
-      }
-      setSelections(initialSelections);
+      console.warn('OX 진술문이 없거나 올바르지 않습니다:', {
+        question: question,
+        ox_statements: question?.ox_statements,
+        is_array: Array.isArray(question?.ox_statements)
+      });
+      setStatements([]);
     }
   }, [question, userAnswer]);
 
   // 사용자 선택 변경 핸들러
-  const handleSelectionChange = (statementId, isO) => {
-    const newSelections = {
-      ...selections,
-      [statementId]: isO
+  const handleAnswer = (statementId, value) => {
+    const isTrue = value === 'O';
+    const newAnswers = {
+      ...answers,
+      [statementId]: isTrue,
     };
-    
-    setSelections(newSelections);
-    
-    // 상위 컴포넌트에 변경 알림
-    if (onChange) {
-      onChange(newSelections);
-    }
+    setAnswers(newAnswers);
+    onChange(newAnswers);
   };
+
+  if (statements.length === 0) {
+    return (
+      <Alert severity="error">
+        OX 문항의 진술문 데이터가 없습니다. 관리자에게 문의하세요.
+      </Alert>
+    );
+  }
 
   return (
     <Box sx={{ width: '100%', mt: 2 }}>
@@ -88,16 +99,16 @@ const OXCheck = ({ question, userAnswer, onChange }) => {
                 </TableCell>
                 <TableCell align="center">
                   <Radio
-                    checked={selections[statement.id] === true}
-                    onChange={() => handleSelectionChange(statement.id, true)}
+                    checked={answers[statement.id] === true}
+                    onChange={(e) => handleAnswer(statement.id, e.target.value)}
                     value="O"
                     name={`radio-${statement.id}`}
                   />
                 </TableCell>
                 <TableCell align="center">
                   <Radio
-                    checked={selections[statement.id] === false}
-                    onChange={() => handleSelectionChange(statement.id, false)}
+                    checked={answers[statement.id] === false}
+                    onChange={(e) => handleAnswer(statement.id, e.target.value)}
                     value="X"
                     name={`radio-${statement.id}`}
                   />
@@ -109,10 +120,24 @@ const OXCheck = ({ question, userAnswer, onChange }) => {
       </TableContainer>
 
       {/* 선택 안내 문구 */}
-      {statements.length > 0 && (
+      {statements.length > 0 ? (
         <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
           각 문장에 대해 O 또는 X를 선택하세요.
         </Typography>
+      ) : (
+        <Alert severity="warning" sx={{ mt: 2 }}>
+          OX 체크 문항의 진술문이 없습니다. 관리자가 문항 설정을 확인해주세요.
+          <details style={{ marginTop: '8px' }}>
+            <summary>디버깅 정보</summary>
+            <pre style={{ fontSize: '0.75rem', marginTop: '8px' }}>
+              {JSON.stringify({
+                question_type: question?.question_type,
+                ox_statements: question?.ox_statements,
+                statements_length: statements.length
+              }, null, 2)}
+            </pre>
+          </details>
+        </Alert>
       )}
     </Box>
   );

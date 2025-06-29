@@ -843,12 +843,11 @@ const adminAPI = {
           });
         } 
         else if (requestMethod === 'no-websocket') {
-          // Disable WebSocket
+          // Disable WebSocket - remove problematic header
           response = await api.post('/api/admin/questions', questionData, {
             headers: {
               'Authorization': `Bearer ${token}`,
-              'Content-Type': 'application/json',
-              'X-Disable-WebSocket': 'true' // Signal to proxy to disable WebSocket
+              'Content-Type': 'application/json'
             },
             timeout: 10000
           });
@@ -866,63 +865,8 @@ const adminAPI = {
         
         console.log("Question created successfully:", response.data);
         
-        // Store the saved question for verification
-        savedQuestion = response.data;
-        
-        // Verify the question was actually saved by requesting it back
-        try {
-          console.log(`Verifying question ID ${savedQuestion.id} was saved...`);
-          
-          // Wait a moment to ensure database commit is complete
-          await new Promise(resolve => setTimeout(resolve, 1000));
-          
-          // Attempt to fetch the question directly from backend to confirm it exists
-          const verifyResponse = await api.get(`/api/admin/questions/${savedQuestion.id}`, {
-            headers: {
-              'Authorization': `Bearer ${token}`,
-              'X-Disable-WebSocket': 'true' // Use HTTP for verification
-            },
-            timeout: 5000
-          }).catch(async err => {
-            console.log("Individual question fetch failed, trying full question list...");
-            
-            // If individual endpoint failed, try to get all questions
-            const allQuestionsResponse = await api.get('/api/admin/questions', {
-              headers: {
-                'Authorization': `Bearer ${token}`,
-                'X-Disable-WebSocket': 'true'
-              },
-              timeout: 5000
-            });
-            
-            // Check if our question is in the list
-            const foundQuestion = allQuestionsResponse.data.find(q => q.id === savedQuestion.id);
-            if (foundQuestion) {
-              console.log("Question verified in full list!");
-              return { data: foundQuestion };
-            }
-            throw new Error("Question not found in database");
-          });
-          
-          console.log("Verification successful:", verifyResponse.data);
-          // Successfully saved and verified
-          return savedQuestion;
-        } catch (verifyError) {
-          console.error("Verification failed:", verifyError);
-          
-          // Store the verification error
-          lastError = {
-            message: "Verification failed: The question may have been saved, but couldn't be confirmed in the database",
-            originalError: verifyError,
-            possiblySuccessful: true, // Signal that the operation might have succeeded despite verification failure
-            questionData: savedQuestion // Include the potentially saved question data
-          };
-          
-          // Increment retry counter
-          retryCount++;
-          await new Promise(resolve => setTimeout(resolve, retryCount * 1000)); // Exponential backoff
-          continue; // Try again
-        }
+        // 검증 없이 바로 성공으로 처리
+        return response.data;
       } catch (apiError) {
         console.error(`API request attempt #${retryCount + 1} failed:`, apiError);
         

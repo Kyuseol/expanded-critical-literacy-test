@@ -42,6 +42,7 @@ class DragItem(BaseModel):
 class DropTarget(BaseModel):
     id: str
     position: int
+    name: Optional[str] = None  # 드롭 영역의 이름 (예: "정답 위치 1", "카테고리 A" 등)
 
 class DragDropMapping(BaseModel):
     item_id: str
@@ -54,7 +55,27 @@ class OXStatement(BaseModel):
 
 class OXAnswer(BaseModel):
     statement_id: str
-    is_o: bool  # True는 'O', False는 'X'
+    is_o: Optional[bool] = None  # 하위 호환성을 위해 유지
+    is_true: Optional[bool] = None  # 새로운 필드명
+    
+    def __init__(self, **data):
+        # is_true가 있으면 is_o에도 설정 (하위 호환성)
+        if 'is_true' in data and 'is_o' not in data:
+            data['is_o'] = data['is_true']
+        elif 'is_o' in data and 'is_true' not in data:
+            data['is_true'] = data['is_o']
+        
+        # 둘 다 없으면 기본값 설정
+        if 'is_o' not in data and 'is_true' not in data:
+            data['is_o'] = True
+            data['is_true'] = True
+            
+        super().__init__(**data)
+    
+    @property
+    def answer_value(self) -> bool:
+        """호환성을 위한 답변 값 반환"""
+        return self.is_true if self.is_true is not None else (self.is_o if self.is_o is not None else True)
 
 # 문장 하이라이트 관련 스키마
 class TextSentence(BaseModel):
@@ -85,7 +106,7 @@ class QuestionCreate(QuestionBase):
     
     # OX 체크형 관련 필드
     ox_statements: Optional[List[OXStatement]] = None
-    ox_answers: Optional[List[OXAnswer]] = None
+    ox_answers: Optional[Union[List[bool], List[OXAnswer]]] = None
     
     # 문장 하이라이트 관련 필드
     text_block: Optional[str] = None
@@ -109,7 +130,7 @@ class QuestionUpdate(QuestionBase):
     
     # OX 체크형 관련 필드
     ox_statements: Optional[List[OXStatement]] = None
-    ox_answers: Optional[List[OXAnswer]] = None
+    ox_answers: Optional[Union[List[bool], List[OXAnswer]]] = None
     
     # 문장 하이라이트 관련 필드
     text_block: Optional[str] = None
@@ -119,7 +140,7 @@ class QuestionUpdate(QuestionBase):
 
 class QuestionResponse(QuestionBase):
     id: Union[int, str]
-    options: Optional[List[str]] = None
+    options: Optional[Union[List[str], str]] = None
     created_at: datetime
     updated_at: Optional[datetime] = None
     sub_questions: Optional[List[SubQuestion]] = None
@@ -128,9 +149,11 @@ class QuestionResponse(QuestionBase):
     # 드래그 앤 드롭 관련 필드
     drag_items: Optional[List[DragItem]] = None
     drop_targets: Optional[List[DropTarget]] = None
+    drag_drop_mapping: Optional[List[DragDropMapping]] = None
     
     # OX 체크형 관련 필드
     ox_statements: Optional[List[OXStatement]] = None
+    ox_answers: Optional[Union[List[bool], List[OXAnswer]]] = None
     
     # 문장 하이라이트 관련 필드
     text_block: Optional[str] = None
@@ -146,6 +169,15 @@ class IndividualQuestionResponse(QuestionResponse):
     original_id: Optional[int] = None
     sub_question_index: Optional[int] = None
     correct_answer: Optional[str] = None
+    
+    # 드래그 앤 드롭 관련 필드
+    drag_items: Optional[List[DragItem]] = None
+    drop_targets: Optional[List[DropTarget]] = None
+    drag_drop_mapping: Optional[List[DragDropMapping]] = None
+    
+    # OX 체크형 관련 필드
+    ox_statements: Optional[List[OXStatement]] = None
+    ox_answers: Optional[Union[List[bool], List[OXAnswer]]] = None
 
 class QuestionWithAnswer(QuestionResponse):
     correct_answer: str
@@ -154,7 +186,7 @@ class QuestionWithAnswer(QuestionResponse):
     drag_drop_mapping: Optional[List[DragDropMapping]] = None
     
     # OX 체크형 관련 정답 필드
-    ox_answers: Optional[List[OXAnswer]] = None
+    ox_answers: Optional[Union[List[bool], List[OXAnswer]]] = None
     
     # 문장 하이라이트 관련 정답 필드
     correct_sentences: Optional[List[str]] = None

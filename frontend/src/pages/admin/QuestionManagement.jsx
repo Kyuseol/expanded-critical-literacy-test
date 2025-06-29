@@ -147,14 +147,12 @@ const QuestionManagement = () => {
               { title: '', content: '' }
             ],
             
-        // 하위 문항 데이터 확인 및 처리
+        // 하위 문항 데이터 확인 및 처리 (백엔드에서 파싱된 데이터 그대로 사용)
         sub_questions: Array.isArray(question.sub_questions) && question.sub_questions.length > 0
           ? question.sub_questions.map(sq => ({
               stem: sq.stem || '',
               question_type: sq.question_type || 'mcq',
-              options: Array.isArray(sq.options) && sq.options.length > 0 
-                ? sq.options 
-                : ['기사에 사용된 감정적인 언어와 어조', '연구를 수행한 과학자들의 소속 기관과 연구 방법론', '기사가 게재된 웹사이트의 디자인과 인터페이스', '기사 작성자의 소셜 미디어 프로필'],
+              options: sq.options || [], // 백엔드에서 파싱된 데이터 그대로 사용
               correct_answer: sq.correct_answer || '',
               difficulty: sq.difficulty || 0.5,
               explanation: sq.explanation || ''
@@ -163,7 +161,7 @@ const QuestionManagement = () => {
               {
                 stem: '',
                 question_type: 'mcq',
-                options: ['기사에 사용된 감정적인 언어와 어조', '연구를 수행한 과학자들의 소속 기관과 연구 방법론', '기사가 게재된 웹사이트의 디자인과 인터페이스', '기사 작성자의 소셜 미디어 프로필'],
+                options: [],
                 correct_answer: '',
                 difficulty: 0.5,
                 explanation: ''
@@ -171,7 +169,7 @@ const QuestionManagement = () => {
               {
                 stem: '',
                 question_type: 'mcq',
-                options: ['', '', '', ''],
+                options: [],
                 correct_answer: '',
                 difficulty: 0.5,
                 explanation: ''
@@ -179,7 +177,7 @@ const QuestionManagement = () => {
               {
                 stem: '',
                 question_type: 'mcq',
-                options: ['', '', '', ''],
+                options: [],
                 correct_answer: '',
                 difficulty: 0.5,
                 explanation: ''
@@ -187,7 +185,7 @@ const QuestionManagement = () => {
               {
                 stem: '',
                 question_type: 'mcq',
-                options: ['', '', '', ''],
+                options: [],
                 correct_answer: '',
                 difficulty: 0.5,
                 explanation: ''

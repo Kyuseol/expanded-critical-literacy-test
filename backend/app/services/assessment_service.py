@@ -95,7 +95,7 @@ def grade_assessment(assessment_id: int, db: Session) -> AssessmentResult:
                         # 해당 진술문의 정답 찾기
                         correct_answer = next((a for a in correct_answers if a["statement_id"] == statement_id), None)
                         
-                        if correct_answer and user_is_o == correct_answer["is_o"]:
+                        if correct_answer and user_is_o == correct_answer.get("is_o", correct_answer.get("is_true", True)):
                             correct_statements += 1
                     
                     # 부분 점수 계산

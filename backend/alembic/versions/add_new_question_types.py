@@ -1,7 +1,7 @@
 """Add new question types fields
 
 Revision ID: 8fc5a2b47910
-Revises: d47601bf3591
+Revises: add_subquestions_sources
 Create Date: 2023-06-23 12:00:00.000000
 
 """
@@ -12,7 +12,7 @@ from sqlalchemy.dialects import sqlite
 
 # revision identifiers, used by Alembic.
 revision = '8fc5a2b47910'
-down_revision = 'd47601bf3591'
+down_revision = 'add_subquestions_sources'
 branch_labels = None
 depends_on = None
 

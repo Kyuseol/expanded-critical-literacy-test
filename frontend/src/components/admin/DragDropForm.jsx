@@ -170,7 +170,8 @@ const DragDropForm = ({ questionData, onChange }) => {
   const addDropTarget = () => {
     const newTarget = {
       id: `target_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-      position: formData.drop_targets.length + 1
+      position: formData.drop_targets.length + 1,
+      name: ''  // 빈 문자열로 시작하여 플레이스홀더가 보이도록 함
     };
     
     const updatedTargets = [...formData.drop_targets, newTarget];
@@ -191,6 +192,20 @@ const DragDropForm = ({ questionData, onChange }) => {
     
     // Sort targets by position
     updatedTargets.sort((a, b) => a.position - b.position);
+    
+    const updatedData = { ...formData, drop_targets: updatedTargets };
+    setFormData(updatedData);
+    validateFormData(updatedData);
+    onChange(updatedData);
+  };
+
+  // Update target name
+  const updateTargetName = (index, name) => {
+    const updatedTargets = [...formData.drop_targets];
+    updatedTargets[index] = {
+      ...updatedTargets[index],
+      name: name
+    };
     
     const updatedData = { ...formData, drop_targets: updatedTargets };
     setFormData(updatedData);
@@ -309,15 +324,15 @@ const DragDropForm = ({ questionData, onChange }) => {
   const addSampleData = () => {
     const sampleData = {
       drag_items: [
-        { id: `item_${Date.now()}_1`, content: '샘플 항목 1', type: 'text' },
-        { id: `item_${Date.now()}_2`, content: '샘플 항목 2', type: 'text' },
-        { id: `item_${Date.now()}_3`, content: '샘플 항목 3', type: 'text' },
+        { id: `item_${Date.now()}_1`, content: '인공지능', type: 'text' },
+        { id: `item_${Date.now()}_2`, content: '빅데이터', type: 'text' },
+        { id: `item_${Date.now()}_3`, content: '클라우드 컴퓨팅', type: 'text' },
       ],
-      drop_targets: [
-        { id: `target_${Date.now()}_1`, position: 1 },
-        { id: `target_${Date.now()}_2`, position: 2 },
-        { id: `target_${Date.now()}_3`, position: 3 },
-      ],
+              drop_targets: [
+          { id: `target_${Date.now()}_1`, position: 1, name: '신기술' },
+          { id: `target_${Date.now()}_2`, position: 2, name: '전통기술' },
+          { id: `target_${Date.now()}_3`, position: 3, name: '미분류' },
+        ],
       drag_drop_mapping: []
     };
     
@@ -441,116 +456,209 @@ const DragDropForm = ({ questionData, onChange }) => {
       </Paper>
       
       {/* Drop Targets Section */}
-      <Paper elevation={0} variant="outlined" sx={{ p: 2, mb: 3 }}>
-        <Typography variant="subtitle1" gutterBottom>
-          드롭 위치 설정
+      <Paper elevation={2} sx={{ p: 2, mb: 3 }}>
+        <Typography variant="h6" gutterBottom>드롭 위치 설정</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          드래그한 항목을 놓을 수 있는 영역을 설정합니다. 각 영역에는 의미 있는 이름을 지정하세요.
+          <br />
+          예: "높음/중간/낮음", "찬성/반대", "장점/단점", "원인/결과" 등
         </Typography>
-        <Divider sx={{ mb: 2 }} />
-        
-        <List sx={{ width: '100%', bgcolor: 'background.paper' }}>
+        <List>
           {formData.drop_targets.sort((a, b) => a.position - b.position).map((target, index) => (
-            <ListItem 
-              key={target.id} 
-              secondaryAction={
-                <Box>
-                  <IconButton 
-                    edge="end" 
-                    onClick={() => moveTarget(index, 'up')}
-                    disabled={index === 0}
+            <ListItem key={target.id} divider sx={{ py: 2 }}>
+              <Grid container spacing={2} alignItems="center">
+                <Grid item xs={12} sm={1}>
+                  <Typography variant="body1" fontWeight="bold" color="primary">
+                    위치 {target.position}:
+                  </Typography>
+                </Grid>
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    fullWidth
+                    label="드롭 영역 이름"
+                    value={target.name || ''}
+                    onChange={(e) => updateTargetName(index, e.target.value)}
+                    placeholder={`영역 이름을 입력하세요 (예: 높음, 찬성, 장점)`}
+                    helperText="사용자에게 표시될 영역 이름"
                     size="small"
-                  >
-                    <ArrowUpwardIcon />
-                  </IconButton>
-                  <IconButton 
-                    edge="end" 
-                    onClick={() => moveTarget(index, 'down')}
-                    disabled={index === formData.drop_targets.length - 1}
-                    size="small"
-                  >
-                    <ArrowDownwardIcon />
-                  </IconButton>
-                  <IconButton 
-                    edge="end" 
-                    onClick={() => deleteDropTarget(index)}
-                    color="error"
-                    size="small"
-                  >
-                    <DeleteIcon />
-                  </IconButton>
-                </Box>
-              }
-            >
-              <ListItemText 
-                primary={`위치 ${target.position}: 드롭 영역`}
-                secondary={
-                  <FormControl fullWidth size="small" sx={{ mt: 1 }}>
-                    <InputLabel>정답 아이템</InputLabel>
+                    variant="outlined"
+                    sx={{
+                      '& .MuiOutlinedInput-root': {
+                        backgroundColor: 'background.paper'
+                      }
+                    }}
+                    InputProps={{
+                      startAdornment: target.name ? null : (
+                        <Typography variant="body2" color="text.secondary" sx={{ mr: 1 }}>
+                          📍
+                        </Typography>
+                      )
+                    }}
+                  />
+                </Grid>
+                <Grid item xs={12} sm={4}>
+                  <FormControl fullWidth size="small">
+                    <InputLabel>정답 아이템 (선택)</InputLabel>
                     <Select
-                      value={(() => {
-                        const mapping = formData.drag_drop_mapping.find(
-                          m => m.target_id === target.id
-                        );
-                        return mapping ? mapping.item_id : '';
-                      })()}
-                      label="정답 아이템"
+                      value={formData.drag_drop_mapping.find(m => m.target_id === target.id)?.item_id || ''}
+                      label="정답 아이템 (선택)"
                       onChange={(e) => updateMapping(e.target.value, target.id)}
-                      size="small"
                     >
-                      <MenuItem value="">선택 안함</MenuItem>
-                      {formData.drag_items.map(item => (
+                      <MenuItem value=""><em>선택 안함</em></MenuItem>
+                      {formData.drag_items.map((item, itemIndex) => (
                         <MenuItem key={item.id} value={item.id}>
-                          {item.content || `아이템 ${formData.drag_items.indexOf(item) + 1}`}
+                          {item.content || `항목 ${itemIndex + 1}`}
                         </MenuItem>
                       ))}
                     </Select>
                   </FormControl>
-                }
-              />
+                </Grid>
+                <Grid item xs={12} sm={3}>
+                  <Box sx={{ display: 'flex', justifyContent: 'center', gap: 0.5 }}>
+                    <IconButton 
+                      onClick={() => moveTarget(index, 'up')} 
+                      disabled={index === 0}
+                      size="small"
+                      title="위로 이동"
+                    >
+                      <ArrowUpwardIcon />
+                    </IconButton>
+                    <IconButton 
+                      onClick={() => moveTarget(index, 'down')} 
+                      disabled={index === formData.drop_targets.length - 1}
+                      size="small"
+                      title="아래로 이동"
+                    >
+                      <ArrowDownwardIcon />
+                    </IconButton>
+                    <IconButton 
+                      onClick={() => deleteDropTarget(index)}
+                      color="error"
+                      size="small"
+                      title="삭제"
+                    >
+                      <DeleteIcon />
+                    </IconButton>
+                  </Box>
+                </Grid>
+              </Grid>
+              
+              {/* 미리보기 */}
+              <Grid container spacing={2} sx={{ mt: 1 }}>
+                <Grid item xs={12}>
+                  <Typography variant="caption" color="text.secondary">
+                    미리보기: 
+                    <Box component="span" sx={{ 
+                      display: 'inline-block',
+                      ml: 1,
+                      px: 1.5,
+                      py: 0.5,
+                      border: '1px dashed',
+                      borderColor: 'grey.400',
+                      borderRadius: 1,
+                      backgroundColor: 'grey.50',
+                      fontWeight: 'medium'
+                    }}>
+                      {target.name || '영역 이름을 입력하세요'}
+                    </Box>
+                  </Typography>
+                </Grid>
+              </Grid>
             </ListItem>
           ))}
-          
-          <Button 
-            startIcon={<AddIcon />}
-            variant="outlined" 
-            onClick={addDropTarget}
-            size="small"
-            fullWidth
-            sx={{ mt: 1 }}
-          >
-            새 드롭 위치 추가
-          </Button>
         </List>
+        <Button
+          startIcon={<AddIcon />}
+          onClick={addDropTarget}
+          variant="outlined"
+          sx={{ 
+            mt: 1, 
+            py: 1.5,
+            border: '2px dashed',
+            borderColor: 'primary.light',
+            '&:hover': {
+              borderColor: 'primary.main',
+              backgroundColor: 'primary.lighter'
+            }
+          }}
+          fullWidth
+        >
+          + 새 드롭 위치 추가
+        </Button>
+        
+        {formData.drop_targets.length === 0 && (
+          <Box sx={{ 
+            mt: 2, 
+            p: 2, 
+            backgroundColor: 'info.lighter', 
+            borderRadius: 1,
+            border: '1px solid',
+            borderColor: 'info.light'
+          }}>
+            <Typography variant="body2" color="info.dark">
+              💡 <strong>시작하기:</strong> 위의 버튼을 클릭하여 첫 번째 드롭 영역을 추가하세요.
+              <br />
+              각 영역에는 "높음/중간/낮음", "찬성/반대" 등과 같은 의미 있는 이름을 지정할 수 있습니다.
+            </Typography>
+          </Box>
+        )}
       </Paper>
       
       {/* Preview Section */}
       {formData.drag_items.length > 0 && formData.drop_targets.length > 0 && (
         <Paper elevation={0} variant="outlined" sx={{ p: 2 }}>
           <Typography variant="subtitle1" gutterBottom>
-            매핑 미리보기
+            📋 드래그 앤 드롭 미리보기
+          </Typography>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            사용자가 실제로 보게 될 드롭 영역들의 모습입니다.
           </Typography>
           <Divider sx={{ mb: 2 }} />
           
-          <List>
+          <List dense>
             {formData.drop_targets
               .sort((a, b) => a.position - b.position)
               .map(target => {
                 const mappedItem = getItemForTarget(target.id);
                 return (
-                  <ListItem key={target.id}>
-                    <Grid container>
-                      <Grid item xs={4}>
-                        <Typography variant="body2">
-                          위치 {target.position}:
+                  <ListItem key={target.id} sx={{ py: 1 }}>
+                    <Grid container alignItems="center">
+                      <Grid item xs={5}>
+                        <Typography variant="body2" fontWeight="medium">
+                          위치 {target.position}: 
+                          <Box component="span" sx={{ 
+                            ml: 1,
+                            px: 1.5,
+                            py: 0.5,
+                            backgroundColor: target.name ? 'primary.lighter' : 'grey.100',
+                            color: target.name ? 'primary.dark' : 'text.secondary',
+                            borderRadius: 1,
+                            fontSize: '0.875rem',
+                            fontWeight: 'medium'
+                          }}>
+                            {target.name || '이름 없음'}
+                          </Box>
                         </Typography>
                       </Grid>
-                      <Grid item xs={8}>
+                      <Grid item xs={1}>
+                        <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>
+                          →
+                        </Typography>
+                      </Grid>
+                      <Grid item xs={6}>
                         {mappedItem ? (
-                          <Typography>
-                            {mappedItem.content}
-                          </Typography>
+                          <Box sx={{ 
+                            display: 'flex', 
+                            alignItems: 'center',
+                            gap: 1
+                          }}>
+                            <Typography variant="body2" color="success.dark" sx={{ fontWeight: 'medium' }}>
+                              ✅ {mappedItem.content}
+                            </Typography>
+                          </Box>
                         ) : (
-                          <Typography color="text.secondary" fontStyle="italic">
-                            (아이템 없음)
+                          <Typography variant="body2" color="text.secondary" sx={{ fontStyle: 'italic' }}>
+                            ⚪ 정답 아이템 미설정
                           </Typography>
                         )}
                       </Grid>
@@ -559,6 +667,21 @@ const DragDropForm = ({ questionData, onChange }) => {
                 );
               })}
           </List>
+          
+          {formData.drop_targets.some(target => !target.name) && (
+            <Box sx={{ 
+              mt: 2, 
+              p: 1.5, 
+              backgroundColor: 'warning.lighter', 
+              borderRadius: 1,
+              border: '1px solid',
+              borderColor: 'warning.light'
+            }}>
+              <Typography variant="body2" color="warning.dark">
+                ⚠️ 일부 드롭 영역에 이름이 설정되지 않았습니다. 사용자가 혼란스러워할 수 있습니다.
+              </Typography>
+            </Box>
+          )}
         </Paper>
       )}
     </Box>

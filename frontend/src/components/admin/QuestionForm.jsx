@@ -22,6 +22,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import SentenceHighlightForm from './SentenceHighlightForm';
 import DragDropForm from './DragDropForm';
 import OXCheckForm from './OXCheckForm';
+import HTMLEditorField from './HTMLEditorField';
 
 const QuestionForm = ({ initialData, onSave, onCancel }) => {
   const [formData, setFormData] = useState({
@@ -832,9 +833,9 @@ const QuestionForm = ({ initialData, onSave, onCancel }) => {
           if (!Array.isArray(sq.drop_targets) || sq.drop_targets.length === 0) {
             console.warn(`문항 "${sq.stem}" 드롭 위치 데이터 없음, 기본값 사용`);
             sq.drop_targets = [
-              { id: 'default_target_1', position: 1 },
-              { id: 'default_target_2', position: 2 },
-              { id: 'default_target_3', position: 3 },
+              { id: 'default_target_1', position: 1, name: '영역 1' },
+              { id: 'default_target_2', position: 2, name: '영역 2' },
+              { id: 'default_target_3', position: 3, name: '영역 3' },
             ];
           }
           
@@ -843,9 +844,35 @@ const QuestionForm = ({ initialData, onSave, onCancel }) => {
             sq.drag_drop_mapping = [];
           }
         } else if (sq.question_type === 'ox_check') {
-          // ... existing code ...
+          // Ensure ox_check specific data is properly included
+          if (!Array.isArray(sq.ox_statements) || sq.ox_statements.length === 0) {
+            console.warn(`문항 "${sq.stem}" OX 진술문 데이터 없음, 기본값 사용`);
+            sq.ox_statements = [
+              { id: 'default_statement_1', content: '진술문 1' },
+              { id: 'default_statement_2', content: '진술문 2' }
+            ];
+          }
+          
+          if (!Array.isArray(sq.ox_answers) || sq.ox_answers.length === 0) {
+            console.warn(`문항 "${sq.stem}" OX 정답 데이터 없음, 기본값 사용`);
+            sq.ox_answers = [
+              { statement_id: 'default_statement_1', is_true: true },
+              { statement_id: 'default_statement_2', is_true: false }
+            ];
+          }
         } else if (sq.question_type === 'sentence_highlight') {
-          // ... existing code ...
+          // Ensure sentence_highlight specific data is properly included
+          if (!sq.text_block || !sq.text_block.trim()) {
+            console.warn(`문항 "${sq.stem}" 텍스트 블록 데이터 없음`);
+          }
+          
+          if (!Array.isArray(sq.text_sentences) || sq.text_sentences.length === 0) {
+            console.warn(`문항 "${sq.stem}" 텍스트 문장 데이터 없음`);
+          }
+          
+          if (!Array.isArray(sq.correct_sentences) || sq.correct_sentences.length === 0) {
+            console.warn(`문항 "${sq.stem}" 정답 문장 데이터 없음`);
+          }
         }
       }
       
@@ -866,9 +893,31 @@ const QuestionForm = ({ initialData, onSave, onCancel }) => {
           }
         }
       } else if (subQuestionTypes.includes('ox_check')) {
-        // ... existing code ...
+        finalData.question_type = 'ox_check';
+        
+        // Ensure main question also has ox_check data
+        if (!Array.isArray(finalData.ox_statements) || finalData.ox_statements.length === 0) {
+          // Find the first sub-question with ox_check type and copy its data
+          const oxCheckSubQ = finalData.sub_questions.find(sq => sq.question_type === 'ox_check');
+          if (oxCheckSubQ) {
+            finalData.ox_statements = oxCheckSubQ.ox_statements;
+            finalData.ox_answers = oxCheckSubQ.ox_answers;
+          }
+        }
       } else if (subQuestionTypes.includes('sentence_highlight')) {
-        // ... existing code ...
+        finalData.question_type = 'sentence_highlight';
+        
+        // Ensure main question also has sentence_highlight data
+        if (!finalData.text_block || !finalData.text_block.trim()) {
+          // Find the first sub-question with sentence_highlight type and copy its data
+          const highlightSubQ = finalData.sub_questions.find(sq => sq.question_type === 'sentence_highlight');
+          if (highlightSubQ) {
+            finalData.text_block = highlightSubQ.text_block;
+            finalData.text_sentences = highlightSubQ.text_sentences;
+            finalData.highlight_instruction = highlightSubQ.highlight_instruction;
+            finalData.correct_sentences = highlightSubQ.correct_sentences;
+          }
+        }
       } else {
         finalData.question_type = 'mcq';
       }
@@ -906,9 +955,9 @@ const QuestionForm = ({ initialData, onSave, onCancel }) => {
           { id: "item_3", content: "파인애플", type: "text" }
         ],
         drop_targets: [
-          { id: "target_1", position: 1 },
-          { id: "target_2", position: 2 },
-          { id: "target_3", position: 3 }
+          { id: "target_1", position: 1, name: "카테고리 A" },
+          { id: "target_2", position: 2, name: "카테고리 B" },
+          { id: "target_3", position: 3, name: "카테고리 C" }
         ],
         drag_drop_mapping: [
           { item_id: "item_1", target_id: "target_1" },
@@ -962,16 +1011,14 @@ const QuestionForm = ({ initialData, onSave, onCancel }) => {
           </Select>
         </FormControl>
 
-        <TextField
-          fullWidth
+        <HTMLEditorField
           label="문항 내용"
           value={subQuestion.stem}
           onChange={(e) => handleSubQuestionChange(activeSubQuestion, 'stem', e.target.value)}
-          multiline
           rows={2}
           sx={{ mb: 2 }}
           error={!!errors[`subquestion_stem_${activeSubQuestion}`]}
-          helperText={errors[`subquestion_stem_${activeSubQuestion}`]}
+          helperText={errors[`subquestion_stem_${activeSubQuestion}`] || "문항에 표를 포함할 수 있습니다"}
           required
         />
 
@@ -1138,16 +1185,14 @@ const QuestionForm = ({ initialData, onSave, onCancel }) => {
             </Tabs>
             <Box sx={{ p: 2 }}>
               {activeTab === 0 && (
-                <TextField
-                  fullWidth
+                <HTMLEditorField
                   label="AI 응답"
-                  name="ai_response"
                   value={formData.ai_response}
                   onChange={handleChange}
-                  multiline
+                  name="ai_response"
                   rows={8}
                   error={!!errors.ai_response}
-                  helperText={errors.ai_response}
+                  helperText={errors.ai_response || "이미지와 표를 포함할 수 있습니다. HTML 태그 사용 가능"}
                   required
                 />
               )}
@@ -1170,15 +1215,13 @@ const QuestionForm = ({ initialData, onSave, onCancel }) => {
                           sx={{ mb: 2 }}
                           required
                         />
-                        <TextField
-                          fullWidth
+                        <HTMLEditorField
                           label={`출처 ${index + 1} 내용`}
                           value={source.content}
                           onChange={(e) => handleSourceChange(index, 'content', e.target.value)}
-                          multiline
                           rows={5}
                           error={!!errors[`source_content_${index}`]}
-                          helperText={errors[`source_content_${index}`]}
+                          helperText={errors[`source_content_${index}`] || "이미지와 표를 포함할 수 있습니다"}
                           required
                         />
                       </Paper>

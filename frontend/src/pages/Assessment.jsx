@@ -14,12 +14,14 @@ import {
   Tab,
   IconButton,
   CircularProgress,
-  TextField
+  TextField,
+  AlertTitle
 } from '@mui/material';
 import { Sync as SyncIcon, Logout as LogoutIcon } from '@mui/icons-material';
 import DragDrop from '../components/DragDrop';
 import OXCheck from '../components/OXCheck';
 import SentenceHighlight from '../components/SentenceHighlight';
+import SafeHTMLRenderer from '../components/common/SafeHTMLRenderer';
 
 // 유틸리티 함수들
 const safeString = (val) => {
@@ -78,6 +80,70 @@ const Assessment = () => {
       const data = await response.json();
       setIndividualQuestions(data);
       console.log(`🔍 개별 문항 ${data.length}개 로드 완료`);
+      
+      // 디버깅: 각 문항의 유형과 데이터 확인
+      data.forEach((question, index) => {
+        console.log(`📋 문항 ${index + 1}:`, {
+          id: question.id,
+          title: question.title,
+          type: question.question_type,
+          stem_length: question.stem?.length || 0,
+          stem_preview: question.stem ? question.stem.substring(0, 100) + (question.stem.length > 100 ? '...' : '') : 'null',
+          options_type: typeof question.options,
+          options_count: Array.isArray(question.options) ? question.options.length : 0,
+          ox_statements: question.ox_statements?.length || 0,
+          ox_statements_data: question.ox_statements,
+          ox_answers: question.ox_answers?.length || 0,
+          ox_answers_data: question.ox_answers,
+          drag_items: question.drag_items?.length || 0,
+          drop_targets: question.drop_targets?.length || 0
+        });
+        
+        // 🔍 AI 응답 데이터 상세 분석
+        if (question.ai_response) {
+          console.log(`🤖 문항 ${question.id} AI 응답 분석:`, {
+            ai_response_type: typeof question.ai_response,
+            ai_response_length: question.ai_response.length,
+            contains_brackets: question.ai_response.includes('<') && question.ai_response.includes('>'),
+            contains_html_tags: /<[a-zA-Z][^>]*>/g.test(question.ai_response),
+            html_tag_matches: question.ai_response.match(/<[a-zA-Z][^>]*>/g) || [],
+            ai_response_preview: question.ai_response.substring(0, 200) + (question.ai_response.length > 200 ? '...' : '')
+          });
+        }
+        
+        // 서술형 문항인 경우 상세 디버깅
+        if (question.question_type === 'essay' || question.question_type === 'constructed_response') {
+          console.log(`✍️ 서술형 문항 상세 분석 (${question.id}):`, {
+            question_type: question.question_type,
+            stem: question.stem,
+            options: question.options,
+            has_material: !!question.material
+          });
+        }
+        
+        // HTML 포함 문항인 경우 상세 디버깅
+        if (question.stem && typeof question.stem === 'string' && (question.stem.includes('<') || question.stem.includes('>'))) {
+          console.log(`🌐 HTML 포함 문항 상세 분석 (${question.id}):`, {
+            question_type: question.question_type,
+            stem_length: question.stem.length,
+            has_html_tags: /<[^>]*>/g.test(question.stem),
+            html_tag_count: (question.stem.match(/<[^>]*>/g) || []).length,
+            stem_preview: question.stem.substring(0, 200)
+          });
+        }
+        
+        // OX형 문항인 경우 상세 디버깅
+        if (question.question_type === 'ox_check') {
+          console.log(`🔍 OX형 문항 상세 분석 (${question.id}):`, {
+            ox_statements_type: typeof question.ox_statements,
+            ox_statements_isArray: Array.isArray(question.ox_statements),
+            ox_statements_content: question.ox_statements,
+            ox_answers_type: typeof question.ox_answers,
+            ox_answers_isArray: Array.isArray(question.ox_answers),
+            ox_answers_content: question.ox_answers
+          });
+        }
+      });
     } catch (error) {
       console.error('개별 문항 로드 실패:', error);
     } finally {
@@ -96,15 +162,34 @@ const Assessment = () => {
 
     try {
       let answerData;
-      if (Array.isArray(value)) {
+      
+      // 문항 유형별 답변 데이터 처리
+      if (currentQuestion.question_type === 'sentence_highlight' && Array.isArray(value)) {
         answerData = {
           highlight_indices: value,
           answer_type: "sentence_highlight",
           user_answer: value.sort((a, b) => a - b).join(',')
         };
+      } else if (currentQuestion.question_type === 'drag_drop' && typeof value === 'object') {
+        // 드래그 앤 드롭 답변 처리
+        answerData = {
+          item_mapping: value,
+          answer_type: "drag_drop",
+          user_answer: JSON.stringify(value)
+        };
+      } else if (currentQuestion.question_type === 'ox_check' && typeof value === 'object') {
+        // OX 체크 답변 처리
+        answerData = {
+          ox_selections: value,
+          answer_type: "ox_check",
+          user_answer: JSON.stringify(value)
+        };
       } else {
+        // 기본 답변 처리 (MCQ, essay 등)
         answerData = { user_answer: value };
       }
+      
+      console.log(`답변 저장 시도 - 문항 유형: ${currentQuestion.question_type}, 답변:`, answerData);
       
       // 원본 문항 ID를 사용하여 답변 저장
       const originalQuestionId = currentQuestion.original_id || currentQuestion.id;
@@ -119,6 +204,8 @@ const Assessment = () => {
       if (!saveResponse.ok) {
         throw new Error('답변 저장 실패');
       }
+      
+      console.log('답변 저장 성공');
       
     } catch (saveError) {
       console.error("답변 저장 실패:", saveError);
@@ -185,66 +272,318 @@ const Assessment = () => {
     const answerKey = currentQuestion.id;
     const currentAnswer = answers[answerKey] || null;
     
+    console.log(`문항 렌더링 - 유형: ${currentQuestion.question_type}, ID: ${currentQuestion.id}`);
+    
+    // 🔍 문항 타입별 상세 디버깅
+    console.log(`🔍 문항 ${currentQuestion.id} 상세 정보:`, {
+      question_type: currentQuestion.question_type,
+      has_options: Array.isArray(currentQuestion.options) && currentQuestion.options.length > 0,
+      options_count: Array.isArray(currentQuestion.options) ? currentQuestion.options.length : 0,
+      stem_length: currentQuestion.stem?.length || 0,
+      stem_preview: currentQuestion.stem ? currentQuestion.stem.substring(0, 100) : 'null'
+    });
+    
     switch (currentQuestion.question_type) {
       case 'drag_drop':
+        console.log('드래그앤드롭 문항 렌더링:', {
+          question_id: currentQuestion.id,
+          drag_items: currentQuestion.drag_items,
+          drop_targets: currentQuestion.drop_targets,
+          drag_drop_mapping: currentQuestion.drag_drop_mapping,
+          drag_items_length: currentQuestion.drag_items?.length || 0,
+          drop_targets_length: currentQuestion.drop_targets?.length || 0
+        });
+        
+        if (!currentQuestion.drag_items || currentQuestion.drag_items.length === 0 || 
+            !currentQuestion.drop_targets || currentQuestion.drop_targets.length === 0) {
+          return (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              <AlertTitle>드래그앤드롭 문항 데이터 부족</AlertTitle>
+              이 문항에 드래그 아이템 또는 드롭 타겟이 설정되지 않았습니다.
+              <details style={{ marginTop: '8px' }}>
+                <summary>디버깅 정보</summary>
+                <pre style={{ fontSize: '0.75rem', marginTop: '8px' }}>
+                  {JSON.stringify({
+                    question_id: currentQuestion.id,
+                    question_type: currentQuestion.question_type,
+                    title: currentQuestion.title,
+                    drag_items: currentQuestion.drag_items,
+                    drop_targets: currentQuestion.drop_targets,
+                    drag_drop_mapping: currentQuestion.drag_drop_mapping
+                  }, null, 2)}
+                </pre>
+              </details>
+            </Alert>
+          );
+        }
+        
         return (
-          <DragDrop
-            question={currentQuestion}
-            onAnswerChange={handleAnswerChange}
-            currentAnswer={currentAnswer}
-          />
+          <Box>
+            {/* 🔵 Blue Box */}
+            <Box sx={{ p: 2, border: '1px solid', borderColor: 'primary.light', borderRadius: 1, mb: 2, backgroundColor: 'primary.lighter' }}>
+              <Typography variant="h6" gutterBottom>문항</Typography>
+              <SafeHTMLRenderer content={safeString(currentQuestion.stem)} />
+            </Box>
+            {/* 🟡 Yellow Box */}
+            <Box>
+              <DragDrop
+                question={currentQuestion}
+                onAnswerChange={handleAnswerChange}
+                currentAnswer={currentAnswer}
+              />
+            </Box>
+          </Box>
         );
       case 'ox_check':
+        console.log('OX 체크 문항 렌더링:', {
+          question_id: currentQuestion.id,
+          ox_statements: currentQuestion.ox_statements,
+          ox_statements_type: typeof currentQuestion.ox_statements,
+          ox_statements_isArray: Array.isArray(currentQuestion.ox_statements),
+          ox_answers: currentQuestion.ox_answers,
+          ox_answers_type: typeof currentQuestion.ox_answers,
+          ox_answers_isArray: Array.isArray(currentQuestion.ox_answers),
+          ox_statements_length: currentQuestion.ox_statements?.length || 0
+        });
+        
+        // OX 진술문 데이터 검증 및 정규화
+        let normalizedStatements = [];
+        if (Array.isArray(currentQuestion.ox_statements)) {
+          normalizedStatements = currentQuestion.ox_statements;
+        } else if (currentQuestion.ox_statements && typeof currentQuestion.ox_statements === 'string') {
+          try {
+            normalizedStatements = JSON.parse(currentQuestion.ox_statements);
+          } catch (e) {
+            console.error('OX statements JSON 파싱 오류:', e);
+            normalizedStatements = [];
+          }
+        }
+        
+        console.log('정규화된 OX 진술문:', normalizedStatements);
+        
+        if (!normalizedStatements || normalizedStatements.length === 0) {
+          return (
+            <Alert severity="warning" sx={{ mb: 2 }}>
+              <AlertTitle>OX 체크 문항 데이터 부족</AlertTitle>
+              이 문항에 OX 진술문이 설정되지 않았습니다.
+              <details style={{ marginTop: '8px' }}>
+                <summary>디버깅 정보</summary>
+                <pre style={{ fontSize: '0.75rem', marginTop: '8px' }}>
+                  {JSON.stringify({
+                    question_id: currentQuestion.id,
+                    question_type: currentQuestion.question_type,
+                    title: currentQuestion.title,
+                    ox_statements_raw: currentQuestion.ox_statements,
+                    ox_statements_normalized: normalizedStatements,
+                    ox_answers: currentQuestion.ox_answers
+                  }, null, 2)}
+                </pre>
+              </details>
+            </Alert>
+          );
+        }
+        
         return (
-          <OXCheck
-            question={currentQuestion}
-            onAnswerChange={handleAnswerChange}
-            currentAnswer={currentAnswer}
-          />
+          <Box>
+            {/* 🔵 Blue Box */}
+            <Box sx={{ p: 2, border: '1px solid', borderColor: 'primary.light', borderRadius: 1, mb: 2, backgroundColor: 'primary.lighter' }}>
+              <Typography variant="h6" gutterBottom>문항</Typography>
+              <SafeHTMLRenderer content={safeString(currentQuestion.stem)} />
+            </Box>
+            {/* 🟡 Yellow Box */}
+            <Box>
+              <OXCheck
+                question={{
+                  ...currentQuestion,
+                  ox_statements: normalizedStatements,
+                }}
+                onChange={handleAnswerChange}
+                userAnswer={currentAnswer || {}}
+              />
+            </Box>
+          </Box>
         );
       case 'sentence_highlight':
         return (
-          <SentenceHighlight
-            questionData={currentQuestion}
-            onAnswerChange={handleAnswerChange}
-            currentAnswer={currentAnswer}
-          />
+          <Box>
+            {/* 🔵 Blue Box */}
+            <Box sx={{ p: 2, border: '1px solid', borderColor: 'primary.light', borderRadius: 1, mb: 2, backgroundColor: 'primary.lighter' }}>
+              <Typography variant="h6" gutterBottom>문항</Typography>
+              {currentQuestion.stem && <SafeHTMLRenderer content={safeString(currentQuestion.stem)} sx={{ mb: 1 }}/>}
+              {currentQuestion.highlight_instruction && 
+                <Alert severity="info" sx={{ mt: 1 }}>{safeString(currentQuestion.highlight_instruction)}</Alert>
+              }
+            </Box>
+            {/* 🟡 Yellow Box */}
+            <Box>
+              <SentenceHighlight
+                questionData={currentQuestion}
+                onAnswerChange={handleAnswerChange}
+                currentAnswer={currentAnswer}
+              />
+            </Box>
+          </Box>
+        );
+      case 'essay':
+      case 'constructed_response':
+        console.log(`✍️ 서술형 문항 렌더링 (ID: ${currentQuestion.id})`);
+        return (
+          <Box>
+            <Typography variant="h6" gutterBottom>문항</Typography>
+            <SafeHTMLRenderer content={currentQuestion.stem} />
+            <TextField
+              fullWidth
+              multiline
+              rows={4}
+              variant="outlined"
+              placeholder="여기에 답안을 작성하세요."
+              value={answers[currentQuestion.id]?.content || ''}
+              onChange={(e) => handleAnswerChange(currentQuestion.id, e.target.value)}
+              sx={{ mt: 2, backgroundColor: 'background.paper' }}
+            />
+          </Box>
         );
       case 'mcq':
-      default:
+        // 선다형 문항 처리 (명시적 mcq 타입)
+        console.log(`🔘 선다형 문항 렌더링 중 (${currentQuestion.id}):`, {
+          question_type: currentQuestion.question_type,
+          options_count: Array.isArray(currentQuestion.options) ? currentQuestion.options.length : 0,
+          options: currentQuestion.options
+        });
+        
         if (Array.isArray(currentQuestion.options) && currentQuestion.options.length > 0) {
           return (
             <Box>
-              <Typography variant="h6" gutterBottom>
-                {safeString(currentQuestion.stem)}
-              </Typography>
-              {currentQuestion.options.map((option, index) => (
-                <Button
-                  key={index}
-                  variant={currentAnswer === option ? "contained" : "outlined"}
-                  onClick={() => handleAnswerChange(option)}
-                  sx={{ display: 'block', mb: 1, textAlign: 'left' }}
-                  fullWidth
-                >
-                  {safeString(option)}
-                </Button>
-              ))}
+              {/* 🔵 Blue Box */}
+              <Box sx={{ p: 2, border: '1px solid', borderColor: 'primary.light', borderRadius: 1, mb: 2, backgroundColor: 'primary.lighter' }}>
+                <Typography variant="h6" gutterBottom>문항</Typography>
+                <SafeHTMLRenderer content={safeString(currentQuestion.stem)} />
+              </Box>
+
+              {/* 🟢 Green Box */}
+              {currentQuestion.material && (
+                <Box sx={{ p: 2, border: '1px solid', borderColor: 'grey.300', borderRadius: 1, mb: 2 }}>
+                  <Typography variant="subtitle1" gutterBottom>자료</Typography>
+                  <SafeHTMLRenderer content={safeString(currentQuestion.material)} />
+                </Box>
+              )}
+
+              {/* 🟡 Yellow Box */}
+              <Box>
+                {currentQuestion.options.map((option, index) => (
+                  <Button
+                    key={index}
+                    variant={currentAnswer === option ? "contained" : "outlined"}
+                    onClick={() => handleAnswerChange(option)}
+                    sx={{ display: 'block', mb: 1, textAlign: 'left' }}
+                    fullWidth
+                  >
+                    <SafeHTMLRenderer content={safeString(option)} />
+                  </Button>
+                ))}
+              </Box>
             </Box>
           );
         } else {
           return (
             <Box>
-              <Typography variant="h6" gutterBottom>
-                {safeString(currentQuestion.stem)}
-              </Typography>
-              <Typography color="text.secondary">
-                선택지가 없습니다. 관리자에게 문의하세요.
-              </Typography>
+              {/* 🔵 Blue Box */}
+              <Box sx={{ p: 2, border: '1px solid', borderColor: 'primary.light', borderRadius: 1, mb: 2, backgroundColor: 'primary.lighter' }}>
+                <Typography variant="h6" gutterBottom>문항</Typography>
+                <SafeHTMLRenderer content={safeString(currentQuestion.stem)} />
+              </Box>
+              <Alert severity="warning">선택지가 없습니다. 관리자에게 문의하세요.</Alert>
             </Box>
           );
         }
-    }
-  };
+      default:
+        // 알 수 없는 문항 타입에 대한 기본 처리
+        console.log(`❓ 알 수 없는 문항 타입 (${currentQuestion.id}):`, {
+          question_type: currentQuestion.question_type,
+          has_options: Array.isArray(currentQuestion.options) && currentQuestion.options.length > 0,
+          options_count: Array.isArray(currentQuestion.options) ? currentQuestion.options.length : 0
+        });
+        
+        // 옵션이 있으면 선다형으로, 없으면 서술형으로 처리
+        if (Array.isArray(currentQuestion.options) && currentQuestion.options.length > 0) {
+          console.log(`⚠️ 알 수 없는 타입이지만 옵션이 있어 선다형으로 처리: ${currentQuestion.question_type}`);
+          return (
+            <Box>
+              {/* 🔵 Blue Box */}
+              <Box sx={{ p: 2, border: '1px solid', borderColor: 'primary.light', borderRadius: 1, mb: 2, backgroundColor: 'primary.lighter' }}>
+                <Typography variant="h6" gutterBottom>문항</Typography>
+                <SafeHTMLRenderer content={safeString(currentQuestion.stem)} />
+              </Box>
+
+              {/* 🟢 Green Box */}
+              {currentQuestion.material && (
+                <Box sx={{ p: 2, border: '1px solid', borderColor: 'grey.300', borderRadius: 1, mb: 2 }}>
+                  <Typography variant="subtitle1" gutterBottom>자료</Typography>
+                  <SafeHTMLRenderer content={safeString(currentQuestion.material)} />
+                </Box>
+              )}
+
+              {/* 🟡 Yellow Box */}
+              <Box>
+                {currentQuestion.options.map((option, index) => (
+                  <Button
+                    key={index}
+                    variant={currentAnswer === option ? "contained" : "outlined"}
+                    onClick={() => handleAnswerChange(option)}
+                    sx={{ display: 'block', mb: 1, textAlign: 'left' }}
+                    fullWidth
+                  >
+                    <SafeHTMLRenderer content={safeString(option)} />
+                  </Button>
+                ))}
+              </Box>
+            </Box>
+                     );
+         } else {
+           console.log(`✍️ 알 수 없는 타입이지만 옵션이 없어 서술형으로 처리: ${currentQuestion.question_type}`);
+           return (
+             <Box>
+               {/* 🔵 Blue Box */}
+               <Box sx={{ p: 2, border: '1px solid', borderColor: 'primary.light', borderRadius: 1, mb: 2, backgroundColor: 'primary.lighter' }}>
+                 <Typography variant="h6" gutterBottom>문항</Typography>
+                 <SafeHTMLRenderer content={safeString(currentQuestion.stem)} />
+               </Box>
+
+               {/* 🟢 Green Box */}
+               {currentQuestion.material && (
+                 <Box sx={{ p: 2, border: '1px solid', borderColor: 'grey.300', borderRadius: 1, mb: 2 }}>
+                   <Typography variant="subtitle1" gutterBottom>자료</Typography>
+                   <SafeHTMLRenderer content={safeString(currentQuestion.material)} />
+                 </Box>
+               )}
+
+               {/* 🟡 Yellow Box - 서술형 답변 입력란 */}
+               <Box>
+                 <TextField
+                   label="답변을 입력하세요"
+                   multiline
+                   rows={6}
+                   fullWidth
+                   variant="outlined"
+                   value={currentAnswer || ''}
+                   onChange={(e) => handleAnswerChange(e.target.value)}
+                   placeholder="여기에 답변을 작성해주세요..."
+                   sx={{ 
+                     mb: 2,
+                     '& .MuiOutlinedInput-root': {
+                       backgroundColor: 'background.paper'
+                     }
+                   }}
+                 />
+                 <Typography variant="body2" color="text.secondary">
+                   충분한 내용으로 답변을 작성해주세요. 답변은 자동으로 저장됩니다.
+                 </Typography>
+               </Box>
+             </Box>
+           );
+         }
+      }
+    };
 
   // ✅ 5. 모든 Hook 호출 완료 후 조건부 렌더링
   if (loading || loadingQuestions) {
@@ -303,18 +642,21 @@ const Assessment = () => {
       </Box>
 
       <Box sx={{ display: 'flex', gap: 2, height: 'calc(100vh - 150px)' }}>
-        {/* 좌측 텍스트 영역 */}
-        <Paper sx={{ flex: 1, p: 3, overflow: 'auto' }}>
-          <Typography variant="h5" gutterBottom>
+        {/* 🔴 좌측 텍스트 영역 */}
+        <Paper sx={{ flex: 1, p: 3, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          {/* 고정 요소: 제목 */}
+          <Typography variant="h5" gutterBottom sx={{ flexShrink: 0 }}>
             {safeString(currentQuestion.title)}
           </Typography>
           
-          <Box sx={{ mt: 3 }}>
+          <Box sx={{ mt: 2, display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+            {/* 고정 요소: 탭 */}
             <Tabs 
               value={activeSourceTab} 
               onChange={(e, newValue) => setActiveSourceTab(newValue)}
               variant="scrollable"
               scrollButtons="auto"
+              sx={{ flexShrink: 0, borderBottom: 1, borderColor: 'divider' }}
             >
               <Tab label="인공지능 답변" />
               {currentQuestion.sources && Array.isArray(currentQuestion.sources) && 
@@ -323,58 +665,64 @@ const Assessment = () => {
               ))}
             </Tabs>
             
-            <Box sx={{ mt: 2, p: 2, bgcolor: 'grey.50', borderRadius: 1, minHeight: 300 }}>
+            {/* 스크롤 영역: 텍스트 본문 */}
+            <Box sx={{ pt: 2, flex: 1, overflow: 'auto' }}>
               {activeSourceTab === 0 ? (
-                <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap' }}>
-                  {safeString(currentQuestion.ai_response) || "AI 응답을 불러오는 중..."}
-                </Typography>
+                <SafeHTMLRenderer 
+                  content={safeString(currentQuestion.ai_response) || "AI 응답을 불러오는 중..."}
+                  variant="body1"
+                />
               ) : (
-                <Typography variant="body1" sx={{ whiteSpace: 'pre-wrap' }}>
-                  {currentQuestion.sources && currentQuestion.sources[activeSourceTab - 1] ? 
-                   safeString(currentQuestion.sources[activeSourceTab - 1].content) : 
-                   "출처 내용을 불러오는 중..."}
-                </Typography>
+                <SafeHTMLRenderer 
+                  content={currentQuestion.sources && currentQuestion.sources[activeSourceTab - 1] ? 
+                    safeString(currentQuestion.sources[activeSourceTab - 1].content) : 
+                    "출처 내용을 불러오는 중..."}
+                  variant="body1"
+                />
               )}
             </Box>
           </Box>
         </Paper>
 
         {/* 우측 문항 영역 */}
-        <Paper sx={{ flex: 1, p: 3, overflow: 'auto' }}>
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-            <Typography variant="h6">
-              문항 {currentQuestionIndex + 1} / {totalQuestions}
-            </Typography>
-            
-            {hasPendingAnswers && (
-              <IconButton 
-                onClick={handleSyncClick}
-                disabled={!isOnline || syncButtonLoading}
-                color="warning"
-                title="오프라인 답변 동기화"
-              >
-                {syncButtonLoading ? <CircularProgress size={24} /> : <SyncIcon />}
-              </IconButton>
+        <Paper sx={{ flex: 1, p: 3, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          {/* 고정 요소: 헤더 */}
+          <Box sx={{ flexShrink: 0 }}>
+            <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+              <Typography variant="h6">
+                문항 {currentQuestionIndex + 1} / {totalQuestions}
+              </Typography>
+              
+              {hasPendingAnswers && (
+                <IconButton 
+                  onClick={handleSyncClick}
+                  disabled={!isOnline || syncButtonLoading}
+                  color="warning"
+                  title="오프라인 답변 동기화"
+                >
+                  {syncButtonLoading ? <CircularProgress size={24} /> : <SyncIcon />}
+                </IconButton>
+              )}
+            </Box>
+            <LinearProgress 
+              variant="determinate" 
+              value={overallProgress}
+              sx={{ mb: 2 }}
+            />
+            {!isOnline && (
+              <Alert severity="warning" sx={{ mb: 2 }}>
+                오프라인 모드입니다. 답변은 로컬에 저장되며 온라인 연결 시 동기화됩니다.
+              </Alert>
             )}
           </Box>
 
-          <LinearProgress 
-            variant="determinate" 
-            value={overallProgress}
-            sx={{ mb: 3 }}
-          />
-
-          {!isOnline && (
-            <Alert severity="warning" sx={{ mb: 2 }}>
-              오프라인 모드입니다. 답변은 로컬에 저장되며 온라인 연결 시 동기화됩니다.
-            </Alert>
-          )}
-
-          <Box sx={{ mb: 3 }}>
+          {/* 스크롤 영역: 문항 내용 전체 */}
+          <Box sx={{ flex: 1, overflow: 'auto', pr: 1 }}>
             {renderQuestionByType()}
           </Box>
 
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 4 }}>
+          {/* 고정 요소: 버튼 */}
+          <Box sx={{ display: 'flex', justifyContent: 'space-between', pt: 2, flexShrink: 0, borderTop: 1, borderColor: 'divider' }}>
             <Button 
               variant="outlined" 
               onClick={handlePrev}

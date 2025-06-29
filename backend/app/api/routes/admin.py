@@ -67,21 +67,11 @@ async def get_all_questions(
             logger.debug("No questions found in database, returning empty list")
             return []
         
-        # 각 문항을 to_dict()로 안전하게 변환
-        results = []
-        for q in questions:
-            try:
-                logger.debug(f"Processing question ID: {q.id}")
-                q_dict = q.to_dict()
-                results.append(q_dict)
-            except Exception as e:
-                logger.error(f"Error processing question {q.id if hasattr(q, 'id') else 'unknown'}: {e}")
-                logger.error(traceback.format_exc())
-                # 오류가 나도 다른 문항은 계속 처리
-                continue
+        questions_with_answers = [q.to_dict() for q in questions]
         
-        logger.debug(f"Returning {len(results)} processed questions")
-        return results
+        logger.debug(f"관리자용 문항 조회: {len(questions_with_answers)}개 문항 반환")
+        
+        return questions_with_answers
         
     except Exception as e:
         logger.error(f"Global error in get_all_questions: {e}")
@@ -169,7 +159,9 @@ async def update_question(
         # 각 필드를 JSON 문자열로 변환
         for field in json_fields:
             if field in update_data and update_data[field] is not None:
-                update_data[field] = json.dumps(update_data[field], ensure_ascii=False)
+                # 이미 문자열인 경우는 다시 JSON으로 변환하지 않음
+                if not isinstance(update_data[field], str):
+                    update_data[field] = json.dumps(update_data[field], ensure_ascii=False)
 
         # 데이터 업데이트
         for key, value in update_data.items():
@@ -768,6 +760,20 @@ async def migrate_questions_to_sqlite(
             )
         """)
         
+        # 기존 SQLite 데이터 백업 (수정된 항목만 보존)
+        sqlite_cursor.execute("SELECT id, title, stem, updated_at FROM questions WHERE updated_at > created_at")
+        modified_questions = sqlite_cursor.fetchall()
+        logger.debug(f"수정된 문항 {len(modified_questions)}개 발견됨")
+        
+        # 수정된 문항 임시 저장
+        modified_questions_dict = {}
+        for mq in modified_questions:
+            sqlite_cursor.execute("SELECT * FROM questions WHERE id = ?", (mq[0],))
+            full_record = sqlite_cursor.fetchone()
+            if full_record:
+                modified_questions_dict[mq[0]] = full_record
+                logger.debug(f"수정된 문항 ID {mq[0]} 백업됨")
+        
         # 기존 SQLite 데이터 삭제
         sqlite_cursor.execute("DELETE FROM questions")
         logger.debug("기존 SQLite 데이터 삭제됨")
@@ -839,11 +845,31 @@ async def migrate_questions_to_sqlite(
                 logger.error(f"문항 ID {question.id} 마이그레이션 중 오류: {e}")
                 continue
         
+        # 수정된 문항 복원
+        for question_id, backup_data in modified_questions_dict.items():
+            try:
+                # 백업된 수정 데이터로 덮어쓰기
+                sqlite_cursor.execute("""
+                    UPDATE questions SET 
+                        title=?, stem=?, options=?, question_type=?, correct_answer=?, difficulty=?, tags=?, 
+                        explanation=?, created_at=?, updated_at=?, ai_response=?, sub_questions=?, sources=?,
+                        drag_items=?, drop_targets=?, drag_drop_mapping=?, ox_statements=?, ox_answers=?,
+                        text_block=?, text_sentences=?, highlight_instruction=?, correct_sentences=?,
+                        checkbox_options=?, correct_checkbox_answers=?
+                    WHERE id=?
+                """, backup_data[1:] + (backup_data[0],))
+                logger.debug(f"수정된 문항 ID {question_id} 복원됨")
+            except Exception as e:
+                logger.error(f"수정된 문항 ID {question_id} 복원 중 오류: {e}")
+        
         # SQLite 변경사항 저장
         sqlite_conn.commit()
         sqlite_conn.close()
         
-        logger.debug(f"PostgreSQL → SQLite 마이그레이션 완료: {len(migrated_questions)}개 문항")
+        if modified_questions_dict:
+            logger.debug(f"PostgreSQL → SQLite 마이그레이션 완료: {len(migrated_questions)}개 문항 (수정된 문항 {len(modified_questions_dict)}개 복원됨)")
+        else:
+            logger.debug(f"PostgreSQL → SQLite 마이그레이션 완료: {len(migrated_questions)}개 문항")
         
         return migrated_questions
         

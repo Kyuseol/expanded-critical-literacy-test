@@ -69,6 +69,13 @@ class User(Base):
     # 관계 설정
     assessments = relationship("Assessment", back_populates="user")
 
+# JSON으로 저장될 필드 목록
+JSON_FIELDS = [
+    'options', 'tags', 'sub_questions', 'sources', 'drag_items', 
+    'drop_targets', 'drag_drop_mapping', 'ox_statements', 'ox_answers',
+    'text_sentences', 'correct_sentences', 'checkbox_options', 'correct_checkbox_answers'
+]
+
 class Question(Base):
     __tablename__ = "questions"
     
@@ -81,6 +88,7 @@ class Question(Base):
     difficulty = Column(Float)  # 난이도 (0.0 ~ 1.0)
     tags = Column(Text)  # 태그 목록 (JSON 문자열)
     explanation = Column(Text, nullable=True)  # 해설
+    material = Column(Text, nullable=True) # 자료
     ai_response = Column(Text, nullable=True)  # AI 응답 (프론트엔드 호환용)
     sub_questions = Column(Text, nullable=True)  # 하위 문항 리스트 (JSON 문자열)
     sources = Column(Text, nullable=True)  # 출처 리스트 (JSON 문자열)
@@ -517,42 +525,41 @@ class Question(Base):
             return []
 
     def to_dict(self):
-        """SQLAlchemy 객체를 딕셔너리로 변환하고, JSON 문자열 필드를 파싱합니다."""
+        """객체를 딕셔너리로 변환하되, JSON 필드는 파싱합니다."""
         
-        obj_dict = {c.name: getattr(self, c.name) for c in self.__table__.columns}
-        
-        json_fields = [
-            'options', 'tags', 'sub_questions', 'sources', 'drag_items', 
-            'drop_targets', 'drag_drop_mapping', 'ox_statements', 'ox_answers',
-            'text_sentences', 'correct_sentences'
-        ]
-
-        for field in json_fields:
-            field_value = obj_dict.get(field)
-            if isinstance(field_value, str):
+        def safe_json_loads(data):
+            """문자열인 경우 안전하게 JSON 파싱을 시도하고, 실패 시 원본 데이터를 반환합니다."""
+            if isinstance(data, str):
                 try:
-                    obj_dict[field] = json.loads(field_value)
-                except json.JSONDecodeError:
-                    # 파싱 오류 시, 리스트 형태의 문자열("[]" 등)이면 빈 리스트로, 아니면 원본 문자열 유지
-                    if field_value.strip().startswith('[') and field_value.strip().endswith(']'):
-                        obj_dict[field] = []
-                    elif field_value.strip().startswith('{') and field_value.strip().endswith('}'):
-                        obj_dict[field] = {}
-                    else:
-                        obj_dict[field] = field_value # 파싱 실패 시 원본 값 유지
-            elif field_value is None:
-                 # 필드에 따라 적절한 기본값 설정
-                if field.endswith('s') or field in ['options', 'tags', 'sub_questions', 'sources', 'drag_items', 'drop_targets', 'drag_drop_mapping', 'ox_statements', 'ox_answers', 'text_sentences', 'correct_sentences']:
-                    obj_dict[field] = []
-                else:
-                    obj_dict[field] = None
+                    return json.loads(data)
+                except (json.JSONDecodeError, TypeError):
+                    return data  # 파싱 실패 시 원본 문자열 반환
+            return data
+
+        # 모델의 모든 컬럼을 딕셔너리로 변환
+        obj_dict = {c.name: getattr(self, c.name) for c in self.__table__.columns}
+
+        # JSON 필드들을 재귀적으로 파싱
+        for field in JSON_FIELDS:
+            if field in obj_dict:
+                data = obj_dict[field]
+                if isinstance(data, str):
+                    try:
+                        parsed_data = json.loads(data)
+                        
+                        # 하위 문항 내부의 JSON 필드도 재귀적으로 파싱
+                        if field == 'sub_questions' and isinstance(parsed_data, list):
+                            for sub_q in parsed_data:
+                                if isinstance(sub_q, dict):
+                                    for sub_field in JSON_FIELDS:
+                                        if sub_field in sub_q:
+                                            sub_q[sub_field] = safe_json_loads(sub_q[sub_field])
+
+                        obj_dict[field] = parsed_data
+                    except (json.JSONDecodeError, TypeError):
+                        # 파싱에 실패하면 원본 데이터를 유지
+                        obj_dict[field] = data
         
-        # 날짜 필드를 ISO 8601 형식의 문자열로 변환
-        if isinstance(obj_dict.get('created_at'), datetime):
-            obj_dict['created_at'] = obj_dict['created_at'].isoformat()
-        if isinstance(obj_dict.get('updated_at'), datetime):
-            obj_dict['updated_at'] = obj_dict['updated_at'].isoformat()
-            
         return obj_dict
 
 class Assessment(Base):
