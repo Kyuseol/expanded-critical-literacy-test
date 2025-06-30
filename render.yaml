@@ -25,13 +25,14 @@ services:
         value: 1440
 
   # 2. React 프론트엔드 서비스
-  - type: static
+  - type: web
     name: literacy-frontend
     plan: free
+    runtime: node
     region: singapore
     rootDir: frontend
     buildCommand: "npm install && npm run build"
-    staticPublishPath: build
+    startCommand: "npx serve -s build -l 10000"
     envVars:
       - key: REACT_APP_API_URL
         fromService:
