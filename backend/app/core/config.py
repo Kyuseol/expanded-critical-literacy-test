@@ -65,12 +65,14 @@ class Settings(BaseSettings):
             # 프로덕션 환경: 실제 도메인만 허용
             return [
                 "https://literacy-app.example.com",
-                "https://www.literacy-app.example.com"
+                "https://www.literacy-app.example.com",
+                "https://literacy-frontend-v2.onrender.com"  # Render 배포된 프론트엔드
             ]
         elif self.ENVIRONMENT == "staging":
             # 스테이징 환경: 스테이징 도메인 허용
             return [
                 "https://staging-literacy-app.example.com",
+                "https://literacy-frontend-v2.onrender.com",  # Render 배포된 프론트엔드
                 "http://localhost:3000",
                 "http://localhost:3001"
             ]
@@ -83,7 +85,8 @@ class Settings(BaseSettings):
                 "http://127.0.0.1:3000",
                 "http://127.0.0.1:3001",
                 "http://127.0.0.1:3002",
-                "http://frontend:3000"  # Docker 네트워크
+                "http://frontend:3000",  # Docker 네트워크
+                "https://literacy-frontend-v2.onrender.com"  # Render 배포된 프론트엔드
             ]
     
     @property
