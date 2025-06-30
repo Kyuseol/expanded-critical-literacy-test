@@ -30,13 +30,20 @@ app = FastAPI(
     version="1.0.0"
 )
 
-# 환경별 CORS 설정
+# 환경변수 기반 CORS 설정
+ALLOWED_ORIGINS = os.getenv("ALLOWED_ORIGINS", "").split(",")
+allowed_origins = [o.strip() for o in ALLOWED_ORIGINS if o.strip()]
+
+# 환경변수가 설정되지 않은 경우 기본값 사용
+if not allowed_origins:
+    allowed_origins = settings.CORS_ORIGINS
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.CORS_ORIGINS,
-    allow_credentials=settings.CORS_ALLOW_CREDENTIALS,
-    allow_methods=settings.CORS_ALLOW_METHODS,
-    allow_headers=settings.CORS_ALLOW_HEADERS,
+    allow_origins=allowed_origins,
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 # 데이터베이스 초기화
@@ -54,11 +61,7 @@ async def log_requests(request: Request, call_next):
     response = await call_next(request)
     logger.debug(f"Response status: {response.status_code}")
     
-    # 모든 응답에 CORS 헤더 추가 (안전장치)
-    response.headers["Access-Control-Allow-Origin"] = "http://localhost:3000"
-    response.headers["Access-Control-Allow-Credentials"] = "true"
-    response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, PATCH, OPTIONS"
-    response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, Accept, x-disable-websocket"
+    # FastAPI CORSMiddleware가 자동으로 올바른 CORS 헤더를 처리합니다
     
     return response
 
@@ -73,10 +76,11 @@ async def debug_cors(request: Request):
         "environment": settings.ENVIRONMENT,
         "headers_received": dict(request.headers),
         "cors_config": {
-            "allow_origins": settings.CORS_ORIGINS,
-            "allow_credentials": settings.CORS_ALLOW_CREDENTIALS,
-            "allow_methods": settings.CORS_ALLOW_METHODS,
-            "allow_headers": settings.CORS_ALLOW_HEADERS,
+            "allowed_origins_env": os.getenv("ALLOWED_ORIGINS", "NOT_SET"),
+            "allowed_origins_parsed": allowed_origins,
+            "allow_credentials": True,
+            "allow_methods": ["*"],
+            "allow_headers": ["*"],
         }
     }
 
