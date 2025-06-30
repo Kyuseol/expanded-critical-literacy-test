@@ -23,6 +23,9 @@ import OXCheck from '../components/OXCheck';
 import SentenceHighlight from '../components/SentenceHighlight';
 import SafeHTMLRenderer from '../components/common/SafeHTMLRenderer';
 
+// API URL 설정
+const API_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000';
+
 // 유틸리티 함수들
 const safeString = (val) => {
   if (val === null || val === undefined) return '';
@@ -129,7 +132,7 @@ const Assessment = () => {
   const fetchIndividualQuestions = async () => {
     try {
       setLoadingQuestions(true);
-      const response = await fetch('http://localhost:8000/api/assessment/individual-questions');
+      const response = await fetch(`${API_URL}/api/assessment/individual-questions`);
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
@@ -249,7 +252,7 @@ const Assessment = () => {
       
       // 원본 문항 ID를 사용하여 답변 저장
       const originalQuestionId = currentQuestion.original_id || currentQuestion.id;
-      const saveResponse = await fetch(`http://localhost:8000/api/assessment/answer/${originalQuestionId}`, {
+      const saveResponse = await fetch(`${API_URL}/api/assessment/answer/${originalQuestionId}`, {
         method: 'PATCH',
         headers: {
           'Content-Type': 'application/json',
@@ -284,7 +287,7 @@ const Assessment = () => {
 
   const handleSubmit = async () => {
     try {
-      const response = await fetch('http://localhost:8000/api/assessment/submit', {
+      const response = await fetch(`${API_URL}/api/assessment/submit`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
