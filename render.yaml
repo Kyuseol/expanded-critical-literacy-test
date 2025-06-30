@@ -2,7 +2,7 @@
 
 services:
   # 1. PostgreSQL 데이터베이스 서비스
-  - type: psql
+  - type: pserv
     name: literacy-postgres-db
     plan: free
     databaseName: literacy_db
@@ -25,7 +25,8 @@ services:
       - key: PYTHONPATH
         value: /opt/render/project/src/backend
       - key: DATABASE_URL
-        fromDatabase:
+        fromService:
+          type: pserv
           name: literacy-postgres-db
           property: connectionString
       - key: SECRET_KEY
