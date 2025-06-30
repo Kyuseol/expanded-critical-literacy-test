@@ -36,28 +36,15 @@ services:
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: 1440
 
-  # 3. React 프론트엔드 서비스
-  - type: static
+  # 3. React 프론트엔드 서비스 (정적 사이트)
+  - type: web
     name: literacy-frontend
     plan: free
+    runtime: node
     region: singapore
     rootDir: frontend
     buildCommand: "npm install && npm run build"
-    staticPublishPath: build
-    headers:
-      - path: "/*"
-        name: X-Frame-Options
-        value: DENY
-      - path: "/*"
-        name: X-Content-Type-Options
-        value: nosniff
-      - path: "/*"
-        name: Referrer-Policy
-        value: strict-origin-when-cross-origin
-    routes:
-      - type: rewrite
-        source: "/*"
-        destination: "/index.html"
+    startCommand: "npx serve -s build -l 10000"
     envVars:
       - key: REACT_APP_API_URL
         fromService:
