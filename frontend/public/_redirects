@@ -1,0 +1,5 @@
+# Handle client-side routing for React SPA
+/*    /index.html   200
+
+# API calls should go to backend (if needed)
+/api/*  https://expanded-critical-literacy-test.onrender.com/api/:splat  200 
