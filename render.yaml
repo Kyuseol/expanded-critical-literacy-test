@@ -1,15 +1,7 @@
-# render.yaml - 리터러시 평가 시스템 배포 설정
+# render.yaml - 데이터베이스를 제외한 애플리케이션 배포 설정
 
 services:
-  # 1. PostgreSQL 데이터베이스 서비스
-  - type: psql
-    name: literacy-postgres-db
-    plan: free
-    databaseName: literacy_db
-    user: literacy_user
-    region: singapore
-
-  # 2. FastAPI 백엔드 서비스
+  # 1. FastAPI 백엔드 서비스
   - type: web
     name: literacy-backend
     plan: free
@@ -24,11 +16,7 @@ services:
         value: production
       - key: PYTHONPATH
         value: /opt/render/project/src
-      - key: DATABASE_URL
-        fromService:
-          type: psql
-          name: literacy-postgres-db
-          property: connectionString
+      # DATABASE_URL은 Blueprint 배포 후 수동으로 설정할 것입니다.
       - key: SECRET_KEY
         generateValue: true
       - key: ALGORITHM
@@ -36,7 +24,7 @@ services:
       - key: ACCESS_TOKEN_EXPIRE_MINUTES
         value: 1440
 
-  # 3. React 프론트엔드 서비스 (정적 사이트)
+  # 2. React 프론트엔드 서비스
   - type: static
     name: literacy-frontend
     plan: free
