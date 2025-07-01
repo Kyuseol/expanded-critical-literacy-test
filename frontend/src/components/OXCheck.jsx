@@ -57,12 +57,12 @@ const OXCheck = ({ question, onChange, userAnswer }) => {
     }
   }, [question, userAnswer]);
 
-  // 사용자 선택 변경 핸들러 (index 기반으로 변경)
-  const handleAnswer = (statementIndex, value) => {
+  // 사용자 선택 변경 핸들러 (statement id 또는 index 기반)
+  const handleAnswer = (statementKey, value) => {
     const isTrue = value === 'O';
     const newAnswers = {
       ...answers,
-      [statementIndex]: isTrue,
+      [statementKey]: isTrue,
     };
     setAnswers(newAnswers);
     onChange(newAnswers);
@@ -92,29 +92,42 @@ const OXCheck = ({ question, onChange, userAnswer }) => {
             </TableRow>
           </TableHead>
           <TableBody>
-            {statements.map((statement, index) => (
-              <TableRow key={index}>
-                <TableCell>
-                  <Typography>{statement}</Typography>
-                </TableCell>
-                <TableCell align="center">
-                  <Radio
-                    checked={answers[index] === true}
-                    onChange={(e) => handleAnswer(index, e.target.value)}
-                    value="O"
-                    name={`radio-${index}`}
-                  />
-                </TableCell>
-                <TableCell align="center">
-                  <Radio
-                    checked={answers[index] === false}
-                    onChange={(e) => handleAnswer(index, e.target.value)}
-                    value="X"
-                    name={`radio-${index}`}
-                  />
-                </TableCell>
-              </TableRow>
-            ))}
+            {statements.map((statement, index) => {
+              // 객체 형태와 문자열 형태 모두 처리
+              const statementText = typeof statement === 'object' && statement.content 
+                ? statement.content 
+                : typeof statement === 'string' 
+                  ? statement 
+                  : '진술문 데이터 오류';
+              
+              const statementKey = typeof statement === 'object' && statement.id 
+                ? statement.id 
+                : index;
+              
+              return (
+                <TableRow key={statementKey}>
+                  <TableCell>
+                    <Typography>{statementText}</Typography>
+                  </TableCell>
+                  <TableCell align="center">
+                    <Radio
+                      checked={answers[statementKey] === true}
+                      onChange={(e) => handleAnswer(statementKey, e.target.value)}
+                      value="O"
+                      name={`radio-${statementKey}`}
+                    />
+                  </TableCell>
+                  <TableCell align="center">
+                    <Radio
+                      checked={answers[statementKey] === false}
+                      onChange={(e) => handleAnswer(statementKey, e.target.value)}
+                      value="X"
+                      name={`radio-${statementKey}`}
+                    />
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </TableContainer>
