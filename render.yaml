@@ -10,6 +10,7 @@ services:
     rootDir: backend
     buildCommand: "pip install -r requirements.txt"
     startCommand: "uvicorn app.main:app --host 0.0.0.0 --port 10000"
+    postDeployCommand: "python -m app.db.seed_data"
     healthCheckPath: /api/health
     envVars:
       - key: ENVIRONMENT
