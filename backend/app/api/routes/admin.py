@@ -24,6 +24,7 @@ from app.schemas.schemas import (
     TextSentence
 )
 from app.api.routes.auth import get_current_admin
+from app.db.seed_data import auto_seed_database
 
 router = APIRouter()
 
@@ -879,4 +880,31 @@ async def migrate_questions_to_sqlite(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"PostgreSQL → SQLite 마이그레이션 중 오류: {str(e)}"
+        ) 
+
+@router.post("/seed-database")
+async def manual_seed_database():
+    """수동으로 데이터베이스 시딩을 실행합니다."""
+    try:
+        print("🚀 수동 시딩 요청 받음")
+        result = auto_seed_database()
+        
+        if result:
+            return {
+                "success": True,
+                "message": "데이터베이스 시딩이 성공적으로 완료되었습니다.",
+                "timestamp": datetime.now().isoformat()
+            }
+        else:
+            return {
+                "success": False,
+                "message": "시딩 중 일부 문제가 발생했습니다.",
+                "timestamp": datetime.now().isoformat()
+            }
+            
+    except Exception as e:
+        print(f"❌ 수동 시딩 오류: {e}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"시딩 실행 중 오류 발생: {str(e)}"
         ) 
