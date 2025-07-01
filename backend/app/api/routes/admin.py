@@ -1217,7 +1217,23 @@ async def force_seed_hardcoded(db: Session = Depends(get_db)):
                     }
                 ],
                 "ox_statements": ["출처 1: 인터넷 뉴스로 매체의 신뢰성을 담보하기 어렵다", "출처 2: 개인 블로그이므로 매체의 신뢰성을 담보하기 어렵다", "출처 3: 인터넷 사이트로 매체의 신뢰성이 전제되지 않는다"],
-                "ox_answers": [True, False, True]
+                "ox_answers": [True, False, True],
+                # 드래그앤드롭 관련 데이터 추가
+                "drag_items": [
+                    {"id": "item1", "content": "출처 1: [웹사이트]", "type": "text"},
+                    {"id": "item2", "content": "출처 2: [개인 블로그]", "type": "text"},
+                    {"id": "item3", "content": "출처 3: [뉴스 기사]", "type": "text"}
+                ],
+                "drop_targets": [
+                    {"id": "target1", "position": 1, "name": "편향적 (Biased)"},
+                    {"id": "target2", "position": 2, "name": "중립적 (Neutral)"},
+                    {"id": "target3", "position": 3, "name": "객관적 (Objective)"}
+                ],
+                "drag_drop_mapping": [
+                    {"item_id": "item1", "target_id": "target1"},
+                    {"item_id": "item2", "target_id": "target1"},
+                    {"item_id": "item3", "target_id": "target2"}
+                ]
             },
             {
                 "title": "사회 분야",
@@ -1306,7 +1322,7 @@ async def force_seed_hardcoded(db: Session = Depends(get_db)):
         for i, question_data in enumerate(hardcoded_questions, 1):
             try:
                 # JSON 필드들을 문자열로 변환
-                json_fields = ['tags', 'sources', 'sub_questions', 'ox_statements', 'ox_answers', 'text_sentences', 'correct_sentences', 'options']
+                json_fields = ['tags', 'sources', 'sub_questions', 'ox_statements', 'ox_answers', 'text_sentences', 'correct_sentences', 'options', 'drag_items', 'drop_targets', 'drag_drop_mapping']
                 
                 for field in json_fields:
                     if field in question_data and question_data[field] is not None:
@@ -1332,6 +1348,10 @@ async def force_seed_hardcoded(db: Session = Depends(get_db)):
                     correct_sentences=question_data.get('correct_sentences'),
                     options=question_data.get('options'),
                     correct_answer=question_data.get('correct_answer'),
+                    # 드래그앤드롭 관련 필드 추가
+                    drag_items=question_data.get('drag_items'),
+                    drop_targets=question_data.get('drop_targets'),
+                    drag_drop_mapping=question_data.get('drag_drop_mapping'),
                     created_at=datetime.now(),
                     updated_at=datetime.now()
                 )
