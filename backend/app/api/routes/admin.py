@@ -1171,17 +1171,38 @@ async def force_seed_original_data(db: Session = Depends(get_db)):
         # 기존 문항 수 확인
         existing_count = db.query(Question).count()
         
-        # JSON 파일 경로 설정
+        # JSON 파일 경로 후보들을 시도
         import os
-        json_file_path = os.path.join(os.path.dirname(__file__), "..", "..", "local_api_questions_data.json")
+        possible_paths = [
+            # 현재 위치에서 상대 경로들
+            os.path.join(os.path.dirname(__file__), "..", "..", "local_api_questions_data.json"),
+            os.path.join(os.path.dirname(__file__), "..", "..", "..", "local_api_questions_data.json"),
+            os.path.join(os.path.dirname(__file__), "..", "..", "..", "backend", "local_api_questions_data.json"),
+            # 절대 경로들 (배포 환경)
+            "/opt/render/project/src/backend/local_api_questions_data.json",
+            "/opt/render/project/src/local_api_questions_data.json",
+            "/app/local_api_questions_data.json",
+            "/app/backend/local_api_questions_data.json",
+            # 현재 디렉토리
+            os.path.join(os.getcwd(), "local_api_questions_data.json"),
+            os.path.join(os.getcwd(), "backend", "local_api_questions_data.json"),
+        ]
+        
+        json_file_path = None
+        for path in possible_paths:
+            if os.path.exists(path):
+                json_file_path = path
+                break
         
         # JSON 파일 존재 확인
-        if not os.path.exists(json_file_path):
+        if json_file_path is None:
             return {
                 "success": False,
-                "message": f"JSON 파일을 찾을 수 없습니다: {json_file_path}",
-                "path_checked": json_file_path
+                "message": f"JSON 파일을 찾을 수 없습니다. 다음 위치들을 확인했습니다: {possible_paths}",
+                "paths_checked": possible_paths
             }
+        
+        print(f"📁 JSON 파일 발견: {json_file_path}")
         
         # JSON 파일 읽기
         try:
@@ -1259,10 +1280,11 @@ async def force_seed_original_data(db: Session = Depends(get_db)):
         
         return {
             "success": True,
-            "message": f"강제 하드코딩 시딩이 완료되었습니다. {success_count}/{total_count}개 문항이 추가되었습니다.",
+            "message": f"강제 원본 데이터 시딩이 완료되었습니다. {success_count}/{total_count}개 문항이 추가되었습니다.",
             "previous_count": existing_count,
             "added_count": success_count,
             "total_count": total_count,
+            "json_file_used": json_file_path,
             "timestamp": datetime.now().isoformat()
         }
         
