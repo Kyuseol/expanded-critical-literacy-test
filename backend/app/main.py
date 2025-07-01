@@ -113,6 +113,7 @@ async def debug_cors(request: Request):
 app.include_router(auth.router, prefix="/api", tags=["인증"])
 app.include_router(assessment.router, prefix="/api/assessment", tags=["평가"])
 app.include_router(admin.router, prefix="/api/admin", tags=["관리자"])
+# Force redeploy: 2025-07-01 12:00
 
 # Health check endpoint for monitoring
 @app.get("/api/health", tags=["health"])
