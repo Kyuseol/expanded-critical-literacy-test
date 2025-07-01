@@ -101,7 +101,7 @@ const api = axios.create({
   },
   // withCredentials: true,  // CORS 요청에 쿠키와 HTTP 인증 포함
   // 타임아웃 설정
-  timeout: 15000 // 15초 타임아웃 설정
+  timeout: 30000 // 30초 타임아웃 설정
 });
 
 // 요청 인터셉터 - 토큰 추가
