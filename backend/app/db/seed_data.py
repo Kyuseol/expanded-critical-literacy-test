@@ -9,7 +9,7 @@ from datetime import datetime
 from typing import List, Dict, Any
 
 from app.models.models import Question
-from app.db.base import get_db, engine
+from app.db.base import engine, SessionLocal
 from app.core.config import settings
 
 def safe_json_parse(value):
@@ -117,8 +117,7 @@ def auto_seed_database():
     print("=" * 60)
     
     # 데이터베이스 세션 생성
-    db_gen = get_db()
-    db = next(db_gen)
+    db = SessionLocal()
     
     try:
         # 시딩이 필요한지 확인
