@@ -24,6 +24,9 @@ from app.db.base import init_db, engine, Base
 from app.api.deps import get_db
 from app.models import models
 
+# 시딩 로직 임포트
+from app.db.seed_data import auto_seed_database
+
 app = FastAPI(
     title="리터러시 평가 서비스 API",
     description="온라인 리터러시 평가를 위한 백엔드 API",
@@ -48,6 +51,28 @@ app.add_middleware(
 
 # 데이터베이스 초기화
 init_db()
+
+# 서버 시작 이벤트 - 데이터베이스 시딩
+@app.on_event("startup")
+async def startup_event():
+    """서버 시작 시 실행되는 초기화 작업"""
+    logger.info("🚀 서버 시작 중...")
+    
+    try:
+        # 데이터베이스 시딩 수행
+        logger.info("🌱 데이터베이스 시딩 시작...")
+        seeding_success = auto_seed_database()
+        
+        if seeding_success:
+            logger.info("✅ 데이터베이스 시딩 완료")
+        else:
+            logger.warning("⚠️ 데이터베이스 시딩에서 일부 문제 발생")
+            
+    except Exception as e:
+        logger.error(f"❌ 서버 시작 중 오류: {e}")
+        # 시딩 실패해도 서버는 계속 실행 (기존 데이터가 있을 수 있음)
+    
+    logger.info("🎉 서버 시작 완료!")
 
 # 모든 요청에 대한 로깅 미들웨어
 @app.middleware("http")

@@ -15,6 +15,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 # 애플리케이션 코드 복사 (개발 환경에서는 볼륨 마운트로 덮어씌워짐)
 COPY . .
 
+# 데이터베이스 시딩용 JSON 파일들 명시적 복사 (시딩 보장)
+COPY local_api_questions_data.json /app/
+COPY local_api_individual_data.json /app/
+COPY local_database_export.json /app/
+
 # Python 경로 설정
 ENV PYTHONPATH=/app
 ENV PYTHONUNBUFFERED=1
