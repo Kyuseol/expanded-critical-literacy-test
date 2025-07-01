@@ -1159,4 +1159,210 @@ async def public_migrate_to_sqlite(db: Session = Depends(get_db)):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"PostgreSQL → SQLite 마이그레이션 중 오류: {str(e)}"
+        )
+
+@router.post("/force-seed-hardcoded")
+async def force_seed_hardcoded(db: Session = Depends(get_db)):
+    """
+    강제 하드코딩 시딩 엔드포인트 (파일 접근 불필요)
+    JSON 파일에 접근할 수 없을 때 하드코딩된 데이터로 시딩합니다.
+    """
+    try:
+        # 기존 문항 수 확인
+        existing_count = db.query(Question).count()
+        
+        # 하드코딩된 문항 데이터 (local_api_questions_data.json의 핵심 부분)
+        hardcoded_questions = [
+            {
+                "title": "과학 분야",
+                "stem": "지구 온난화에 대한 메탄가스의 위험성에 대해 설명해 주세요.",
+                "question_type": "drag_drop",
+                "difficulty": 0.5,
+                "tags": ["과학", "기후 변화"],
+                "explanation": "",
+                "ai_response": "지구 온난화는 인류와 자연환경에 치명적인 영향을 미칠 수 있는 중대한 위협입니다. 온실가스 중 하나인 메탄은 이산화탄소보다 훨씬 강력하게 열을 가두어 기후 시스템에 급격한 변화를 불러올 위험이 있습니다.",
+                "sources": [
+                    {
+                        "title": "[웹사이트]",
+                        "content": "과학자들로 구성된 팀에서 실외 우려스러운 발견을 하자, 그는 자신의 트위터 계정에 이런 말을 올린 것이다. 북극 해저에서 엄청난 양의 메탄가스가 유출되어 대기로 유입된 것으로 보인다.",
+                        "source_type": "text"
+                    }
+                ],
+                "sub_questions": [
+                    {
+                        "stem": "위 인공 텍스트의 출처에 대해 신뢰성을 평가한 것으로 적절하지 않은 것은?",
+                        "question_type": "ox_check",
+                        "options": [],
+                        "correct_answer": "",
+                        "difficulty": 0.5,
+                        "explanation": ""
+                    },
+                    {
+                        "stem": "위 인공 텍스트의 출처를 읽고 각 출처에 대해 북극 지역 메탄 가스에 대한 견해의 편향을 판단하여 적절한 영역에 배치하시오.",
+                        "question_type": "drag_drop",
+                        "options": [],
+                        "correct_answer": "",
+                        "difficulty": 0.5,
+                        "explanation": ""
+                    },
+                    {
+                        "stem": "수민이는 위 인공 텍스트의 내용이 편향되었다고 생각하여, 검색형 인공지능 서비스에게 대립되는 관점의 자료를 찾도록 요구하였다.",
+                        "question_type": "mcq",
+                        "options": [
+                            "① 북극의 급격한 기후 변화에 대해 상황을 비관적으로 보는 관점에 대해 비판한 내용은 출처에 없는 내용으로, 이를 통해 기후 변화에 대해 점진적 변화를 주장하는 관점을 가지므로, 해당 내용을 삭제해야겠어.",
+                            "② 비관적 전망에 동의하지 않는다는 저명한 기관에 소속된 인물의 말을 인용하여, 출처의 신빙성을 바탕으로 북극 기후 변화에 대한 감정적 시각을 제시하고 있으므로, 감정적 표현이 들어간 내용을 삭제해야겠어.",
+                            "③ 북극에서 급격한 기후 변화에 대한 실제 증거가 없다는 인용은 출처에 없는 내용으로, 이와 같은 환각 현상을 바탕으로 북극 기후 변화에 대해 문제가 없다는 시각을 드러내고 있으므로, 해당 내용을 삭제해야겠어."
+                        ],
+                        "correct_answer": "③ 북극에서 급격한 기후 변화에 대한 실제 증거가 없다는 인용은 출처에 없는 내용으로, 이와 같은 환각 현상을 바탕으로 북극 기후 변화에 대해 문제가 없다는 시각을 드러내고 있으므로, 해당 내용을 삭제해야겠어."
+                    }
+                ],
+                "ox_statements": ["출처 1: 인터넷 뉴스로 매체의 신뢰성을 담보하기 어렵다", "출처 2: 개인 블로그이므로 매체의 신뢰성을 담보하기 어렵다", "출처 3: 인터넷 사이트로 매체의 신뢰성이 전제되지 않는다"],
+                "ox_answers": [True, False, True]
+            },
+            {
+                "title": "사회 분야",
+                "stem": "지니계수와 이외의 소득불평등 측정 방법에 대해 설명해 주세요.",
+                "question_type": "sentence_highlight",
+                "difficulty": 0.5,
+                "tags": ["사회", "지니 계수"],
+                "explanation": "",
+                "ai_response": "지니계수(Gini Coefficient)는 소득 불평등을 측정하는 가장 일반적인 지표 중 하나로, 1912년 이탈리아 통계학자 코라도 지니(Corrado Gini)가 개발했습니다.",
+                "sources": [
+                    {
+                        "title": "[기획재정부 경제배움e 웹사이트]",
+                        "content": "지니계수는 이탈리아의 인구ㆍ통계학자이자 사회학자인 지니(Corrado Gini)가 소득분포에 관해 제시한 통계적 법칙인 '지니의 법칙'에서 나온 개념으로 소득분포의 불균등 정도를 측정하는 지표이다.",
+                        "source_type": "text"
+                    }
+                ],
+                "sub_questions": [
+                    {
+                        "stem": "검색형 인공지능의 응답에 대해 출처의 정보를 바탕으로 올바르게 수정한 것이 아닌 것은?",
+                        "question_type": "mcq",
+                        "options": [
+                            "① 출처 1에 따르면 지니계수는 0~1 사이의 값을 가지므로 백분율로 표시된다는 내용을 수정해야겠어.",
+                            "② 출처 2에 따르면 우리나라의 팔마 비율에 대한 기준 연도가 잘못되었으므로 기사 출고일을 기준으로 2019년으로 수정해야겠어."
+                        ],
+                        "correct_answer": "② 출처 2에 따르면 우리나라의 팔마 비율에 대한 기준 연도가 잘못되었으므로 기사 출고일을 기준으로 2019년으로 수정해야겠어.",
+                        "difficulty": 0.5,
+                        "explanation": ""
+                    }
+                ],
+                "text_block": "지니계수는 이탈리아의 인구ㆍ통계학자이자 사회학자인 지니(Corrado Gini)가 소득분포에 관해 제시한 통계적 법칙입니다. 이는 소득분포의 불균등 정도를 측정하는 지표로 사용됩니다.",
+                "text_sentences": ["지니계수는 이탈리아의 인구ㆍ통계학자이자 사회학자인 지니(Corrado Gini)가 소득분포에 관해 제시한 통계적 법칙입니다.", "이는 소득분포의 불균등 정도를 측정하는 지표로 사용됩니다."],
+                "highlight_instruction": "지니계수의 정의와 관련된 문장을 선택하세요.",
+                "correct_sentences": ["지니계수는 이탈리아의 인구ㆍ통계학자이자 사회학자인 지니(Corrado Gini)가 소득분포에 관해 제시한 통계적 법칙입니다."]
+            },
+            {
+                "title": "인문 분야",
+                "stem": "조선 후기 실학자 정약용의 주요 저작과 그의 사회적 특징에 대해 알려주세요.",
+                "question_type": "mcq",
+                "difficulty": 0.5,
+                "tags": ["인문", "역사"],
+                "explanation": "",
+                "ai_response": "정약용은 조선 후기의 대표적인 실학자로, 다산이라는 호로 잘 알려져 있습니다. 그는 방대한 저작을 남겼으며, 특히 《경세유표》, 《목민심서》, 《흠흠신서》 등이 대표작입니다.",
+                "options": [
+                    "정약용의 대표작 중 하나",
+                    "조선 후기 실학 사상",
+                    "정치 개혁론",
+                    "사회 개혁 방안"
+                ],
+                "correct_answer": "정약용의 대표작 중 하나",
+                "sources": [
+                    {
+                        "title": "[한국사 교과서]",
+                        "content": "정약용은 조선 후기 실학자로 다산이라는 호로 불렸으며, 《경세유표》, 《목민심서》, 《흠흠신서》 등의 저작을 남겼다.",
+                        "source_type": "text"
+                    }
+                ],
+                "sub_questions": [
+                    {
+                        "stem": "정약용의 실학 사상의 특징으로 옳은 것은?",
+                        "question_type": "mcq",
+                        "options": [
+                            "현실 개혁을 중시하는 경향",
+                            "전통 유학의 고수",
+                            "불교 사상의 수용",
+                            "서구 문물의 무조건적 수용"
+                        ],
+                        "correct_answer": "현실 개혁을 중시하는 경향",
+                        "difficulty": 0.5,
+                        "explanation": ""
+                    }
+                ]
+            }
+        ]
+        
+        # 데이터베이스가 비어있지 않으면 기존 데이터 삭제 여부 확인
+        if existing_count > 0:
+            # 기존 데이터 삭제
+            db.query(Question).delete()
+            db.commit()
+            print(f"🗑️ 기존 {existing_count}개 문항 삭제됨")
+        
+        # 하드코딩된 문항 데이터 삽입
+        success_count = 0
+        total_count = len(hardcoded_questions)
+        
+        for i, question_data in enumerate(hardcoded_questions, 1):
+            try:
+                # JSON 필드들을 문자열로 변환
+                json_fields = ['tags', 'sources', 'sub_questions', 'ox_statements', 'ox_answers', 'text_sentences', 'correct_sentences', 'options']
+                
+                for field in json_fields:
+                    if field in question_data and question_data[field] is not None:
+                        if isinstance(question_data[field], (list, dict)):
+                            question_data[field] = json.dumps(question_data[field], ensure_ascii=False)
+                
+                # Question 객체 생성
+                db_question = Question(
+                    title=question_data.get('title', ''),
+                    stem=question_data.get('stem', ''),
+                    question_type=question_data.get('question_type', 'mcq'),
+                    difficulty=question_data.get('difficulty', 0.5),
+                    explanation=question_data.get('explanation', ''),
+                    ai_response=question_data.get('ai_response', ''),
+                    tags=question_data.get('tags'),
+                    sources=question_data.get('sources'),
+                    sub_questions=question_data.get('sub_questions'),
+                    ox_statements=question_data.get('ox_statements'),
+                    ox_answers=question_data.get('ox_answers'),
+                    text_block=question_data.get('text_block'),
+                    text_sentences=question_data.get('text_sentences'),
+                    highlight_instruction=question_data.get('highlight_instruction'),
+                    correct_sentences=question_data.get('correct_sentences'),
+                    options=question_data.get('options'),
+                    correct_answer=question_data.get('correct_answer'),
+                    created_at=datetime.now(),
+                    updated_at=datetime.now()
+                )
+                
+                # 데이터베이스에 추가
+                db.add(db_question)
+                db.flush()  # ID 생성을 위해 flush
+                
+                print(f"   ✅ 문항 {i}/{total_count}: {question_data['title']}")
+                success_count += 1
+                
+            except Exception as e:
+                print(f"   ❌ 문항 {i} 추가 실패: {str(e)[:100]}...")
+                continue
+        
+        # 모든 변경사항 커밋
+        db.commit()
+        
+        return {
+            "success": True,
+            "message": f"강제 하드코딩 시딩이 완료되었습니다. {success_count}/{total_count}개 문항이 추가되었습니다.",
+            "previous_count": existing_count,
+            "added_count": success_count,
+            "total_count": total_count,
+            "timestamp": datetime.now().isoformat()
+        }
+        
+    except Exception as e:
+        print(f"❌ 강제 시딩 오류: {e}")
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"강제 시딩 중 오류: {str(e)}"
         ) 
