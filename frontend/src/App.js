@@ -9,6 +9,7 @@ import { OfflineAnswerProvider } from './contexts/OfflineAnswerContext';
 // Pages
 import Login from './pages/Login';
 import Assessment from './pages/Assessment';
+import Results from './pages/Results';
 import AdminDashboard from './pages/admin/Dashboard';
 import QuestionManagement from './pages/admin/QuestionManagement';
 
@@ -116,6 +117,7 @@ function App() {
                   <Route path="/" element={<Login />} />
                   <Route path="/login" element={<Login />} />
                   <Route path="/assessment" element={<Assessment />} />
+                  <Route path="/result" element={<Results />} />
                   <Route path="/admin" element={<AdminDashboard />} />
                   <Route path="/admin/questions" element={<QuestionManagement />} />
                 </Routes>

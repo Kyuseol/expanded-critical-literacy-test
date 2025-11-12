@@ -1,7 +1,11 @@
 const { createProxyMiddleware } = require('http-proxy-middleware');
 const http = require('http');
 
-// (Removed lengthy custom backend ping logic – backend already provides /api/health)
+// Docker 환경 감지 및 백엔드 URL 설정
+const isDocker = process.env.NODE_ENV === 'production' || process.env.DOCKER_ENV === 'true';
+const backendUrl = isDocker ? 'http://backend:8000' : 'http://127.0.0.1:8000';
+
+console.log(`🔧 프록시 설정: Docker 환경=${isDocker}, 백엔드 URL=${backendUrl}`);
 
 module.exports = function(app) {
   // Proxy /api/health directly to the backend instead of faking a health-check.
@@ -9,7 +13,7 @@ module.exports = function(app) {
   app.use(
     '/api/health',
     createProxyMiddleware({
-      target: 'http://127.0.0.1:8000',
+      target: backendUrl,
       changeOrigin: true,
       pathRewrite: { '^/api/health': '/api/health' },
       logLevel: 'debug'
@@ -20,7 +24,7 @@ module.exports = function(app) {
   app.use(
     '/api',
     createProxyMiddleware({
-      target: 'http://127.0.0.1:8000',
+      target: backendUrl,
       changeOrigin: true,
       pathRewrite: {
         '^/api': '/api' // API 경로 그대로 유지
@@ -30,7 +34,7 @@ module.exports = function(app) {
       // 프록시 디버깅을 위한 로깅 설정
       logLevel: 'debug',
       onProxyReq: (proxyReq, req, res) => {
-        console.log(`프록시 요청: ${req.method} ${req.path}`);
+        console.log(`🔄 프록시 요청: ${req.method} ${req.path} -> ${backendUrl}${req.path}`);
         
         // 요청이 X-Disable-WebSocket 헤더를 포함하는 경우 WebSocket 연결 사용하지 않음
         if (req.headers['x-disable-websocket'] === 'true') {
@@ -41,7 +45,7 @@ module.exports = function(app) {
         }
       },
       onError: async (err, req, res) => {
-        console.error('프록시 오류:', err.message);
+        console.error('❌ 프록시 오류:', err.message);
         
         // Early check if res is null or undefined
         if (!res) {
@@ -100,15 +104,16 @@ module.exports = function(app) {
             res.writeHead(503, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({
               status: 'error',
-              detail: `백엔드 서버에 연결할 수 없습니다 (127.0.0.1:8000). ${isRunning ? '서버는 실행 중이지만 응답하지 않습니다.' : '서버가 실행되고 있지 않습니다.'}`,
-              help: '백엔드 서버를 실행하려면: cd backend && python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000'
+              detail: `백엔드 서버에 연결할 수 없습니다 (${backendUrl}). ${isRunning ? '서버는 실행 중이지만 응답하지 않습니다.' : '서버가 실행되고 있지 않습니다.'}`,
+              help: isDocker ? 'Docker 컨테이너가 올바르게 시작되었는지 확인하세요.' : '백엔드 서버를 실행하려면: cd backend && python -m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000'
             }));
           } else {
             res.writeHead(500, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify({
               status: 'error',
               detail: `프록시 서버 오류: ${err.message}`,
-              code: err.code
+              code: err.code,
+              target: backendUrl
             }));
           }
         } catch (sendError) {

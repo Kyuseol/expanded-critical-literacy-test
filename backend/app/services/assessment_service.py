@@ -18,7 +18,32 @@ def grade_assessment(assessment_id: int, db: Session) -> AssessmentResult:
     
     # 각 답변 채점
     for answer in answers:
-        question = db.query(Question).filter(Question.id == answer.question_id).first()
+        # 🔧 개별 문항 ID 처리 - 원본 문항 ID 추출
+        question_id = answer.question_id
+        
+        # 문항을 찾되, 개별 문항 ID인 경우 원본 문항 ID로 변환
+        question = db.query(Question).filter(Question.id == question_id).first()
+        
+        if not question:
+            # 개별 문항 ID인 경우 (예: "12-1", "12-2") 원본 ID 추출 시도
+            try:
+                if isinstance(question_id, str) and '-' in question_id:
+                    original_id = int(question_id.split('-')[0])
+                    question = db.query(Question).filter(Question.id == original_id).first()
+                    print(f"🔍 개별 문항 ID {question_id}에서 원본 ID {original_id}로 문항 조회")
+                elif isinstance(question_id, int):
+                    # 정수 ID인 경우 그대로 사용 (이미 위에서 시도했으므로)
+                    print(f"❌ 문항 ID {question_id}를 찾을 수 없습니다")
+                    continue
+            except (ValueError, IndexError):
+                print(f"❌ 잘못된 문항 ID 형식: {question_id}")
+                continue
+        
+        if not question:
+            print(f"❌ 문항을 찾을 수 없습니다: {question_id}")
+            continue
+            
+        print(f"✅ 문항 채점 중: ID={question_id}, 타입={question.question_type}")
         
         # 문항 유형에 따른 채점
         is_correct = False

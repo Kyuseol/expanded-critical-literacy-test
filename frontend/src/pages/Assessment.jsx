@@ -496,8 +496,8 @@ const Assessment = () => {
               rows={4}
               variant="outlined"
               placeholder="여기에 답안을 작성하세요."
-              value={answers[currentQuestion.id]?.content || ''}
-              onChange={(e) => handleAnswerChange(currentQuestion.id, e.target.value)}
+              value={answers[currentQuestion.id] || ''}
+              onChange={(e) => handleAnswerChange(e.target.value)}
               sx={{ mt: 2, backgroundColor: 'background.paper' }}
             />
           </Box>
@@ -624,7 +624,7 @@ const Assessment = () => {
                    rows={6}
                    fullWidth
                    variant="outlined"
-                   value={currentAnswer || ''}
+                   value={answers[currentQuestion.id] || ''}
                    onChange={(e) => handleAnswerChange(e.target.value)}
                    placeholder="여기에 답변을 작성해주세요..."
                    sx={{ 

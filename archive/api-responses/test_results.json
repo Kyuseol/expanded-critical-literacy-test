@@ -1,0 +1,13 @@
+{
+  "timestamp": "2025-07-01T20:56:20.103880",
+  "tests": {
+    "문항_로드": true,
+    "답변_저장": true,
+    "평가_제출": true
+  },
+  "summary": {
+    "passed": 3,
+    "total": 3,
+    "success_rate": "100.0%"
+  }
+}
