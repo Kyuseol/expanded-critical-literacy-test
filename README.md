@@ -2,7 +2,7 @@
 
 온라인 리터러시 평가 시스템은 학생들의 디지털 리터러시 능력을 평가하기 위한 웹 애플리케이션입니다.
 
-## 🏗️ 아키텍처
+## 아키텍처
 
 - **백엔드**: Python (FastAPI) + SQLite/PostgreSQL
 - **프론트엔드**: React.js + Material UI
@@ -10,7 +10,7 @@
 - **배포**: Docker + Docker Compose
 - **CI/CD**: GitHub Actions
 
-## 🚀 빠른 시작
+##  빠른 시작
 
 ### 1. Node.js 설치 (필수)
 
@@ -100,7 +100,7 @@ cd frontend
 npm audit
 ```
 
-## 🐳 Docker 실행
+## Docker 실행
 
 ### 개발 환경
 
@@ -120,9 +120,9 @@ docker-compose -f docker-compose.test.yml up --build
 docker-compose -f docker-compose.prod.yml up --build -d
 ```
 
-## 🌐 웹 배포 가이드
+## 웹 배포 가이드
 
-### 🚀 빠른 배포 (권장)
+### 빠른 배포 (권장)
 
 1. **환경 변수 설정**
    ```bash
@@ -136,7 +136,7 @@ docker-compose -f docker-compose.prod.yml up --build -d
    ./deploy.sh
    ```
 
-### 🏗️ 수동 배포
+### 수동 배포
 
 1. **서버 준비**
    - Docker 및 Docker Compose 설치
@@ -187,7 +187,7 @@ docker-compose -f docker-compose.prod.yml up --build -d
 3. **도메인 연결**
 4. **HTTPS 설정**
 
-### 🔒 SSL/HTTPS 설정
+### SSL/HTTPS 설정
 
 #### Let's Encrypt 사용 (무료)
 ```bash
@@ -254,7 +254,7 @@ docker-compose -f docker-compose.prod.yml down
 docker-compose -f docker-compose.prod.yml up --build -d
 ```
 
-### 🎯 성능 최적화
+### 성능 최적화
 
 #### 프론트엔드
 - Nginx 압축 활성화
@@ -271,7 +271,7 @@ docker-compose -f docker-compose.prod.yml up --build -d
 - 정기적인 VACUUM 실행
 - 연결 수 모니터링
 
-## 🌍 환경별 설정
+## 환경별 설정
 
 ### 개발 환경 (Development)
 - CORS: 모든 로컬 포트 허용
@@ -294,7 +294,7 @@ docker-compose -f docker-compose.prod.yml up --build -d
 ENVIRONMENT=production  # development, staging, production
 ```
 
-## 📊 CI/CD 파이프라인
+## CI/CD 파이프라인
 
 GitHub Actions를 통한 자동화된 CI/CD:
 
@@ -304,7 +304,7 @@ GitHub Actions를 통한 자동화된 CI/CD:
 4. **빌드 테스트**: Docker 이미지 빌드
 5. **배포**: main 브랜치 푸시 시 자동 배포
 
-## 📁 프로젝트 구조
+## 프로젝트 구조
 
 ```
 literacy/
@@ -332,20 +332,20 @@ literacy/
 └── docker-compose.yml      # Docker 설정
 ```
 
-## 🔒 보안 가이드라인
+## 보안 가이드라인
 
 1. **환경 변수**: 민감한 정보는 환경 변수로 관리
 2. **CORS**: 환경별로 적절한 도메인만 허용
 3. **JWT**: 토큰 기반 인증 사용
 4. **의존성**: 정기적인 보안 업데이트
 
-## 📚 API 문서
+## API 문서
 
 백엔드 실행 후 다음 URL에서 API 문서 확인:
 - Swagger UI: http://localhost:8000/docs
 - ReDoc: http://localhost:8000/redoc
 
-## 🤝 기여 가이드
+## 기여 가이드
 
 1. 브랜치 생성: `git checkout -b feature/새기능`
 2. 테스트 작성 (TDD)
@@ -353,10 +353,10 @@ literacy/
 4. 코드 품질 검사 통과
 5. Pull Request 생성
 
-## 📞 지원
+## 지원
 
 문제가 발생하면 GitHub Issues에 등록해주세요.
 
 ---
 
-*마지막 업데이트: 2025-06-13* 
+*마지막 업데이트: 2025-11-12* 
